@@ -1,0 +1,59 @@
+# Bangkok Sidewalk Accessibility Intelligence
+# Configuration for Phase 2 MVP - Lumphini Pilot Area
+
+project:
+  name: "Bangkok Sidewalk Accessibility Intelligence"
+  version: "0.2.0-phase2-mvp"
+  study_area: "Lumphini, Pathum Wan, Bangkok, Thailand"
+
+pilot_area:
+  name: "Khwaeng Lumphini"
+  district: "Khet Pathum Wan"
+  province: "Bangkok"
+  osm_relation_id: 3320984
+  admin_level: 8
+  # Bounding box coordinates covering Lumphini subdistrict
+  bbox:
+    south: 13.7225037
+    west: 100.5366511
+    north: 13.7493997
+    east: 100.5529529
+  # Slightly buffered bbox for network continuity and intersection handling
+  buffered_bbox:
+    south: 13.7200
+    west: 100.5340
+    north: 13.7510
+    east: 100.5550
+
+overpass:
+  endpoints:
+    - "https://overpass-api.de/api/interpreter"
+    - "https://overpass.kumi.systems/api/interpreter"
+    - "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+  timeout: 120
+  user_agent: "BangkokSidewalkAccessibility/0.2 (academic research project; contact: accessibility@bangkok.research)"
+  max_retries: 3
+  retry_backoff_seconds: 5
+
+targets:
+  - sidewalk_existence
+  - sidewalk_continuity
+  - blocked_walkway
+  - stairs
+  - pedestrian_crossings
+  - sidewalk_width
+
+accessibility_standards:
+  national_law: "Ministerial Regulation B.E. 2548 & B.E. 2564 (MSDHS Thailand)"
+  minimum_unobstructed_width_m: 1.50
+  preferred_width_m: 2.00
+  max_ramp_slope_ratio: "1:12"
+  curb_profile_height_cm: 10.0
+
+paths:
+  raw_osm_dir: "data/raw/osm"
+  raw_mapillary_dir: "data/raw/mapillary"
+  raw_traffy_dir: "data/raw/traffy"
+  processed_osm_dir: "data/processed/osm"
+  reports_dir: "reports"
+  figures_dir: "reports/figures"
