@@ -31,7 +31,7 @@ overpass:
     - "https://overpass.kumi.systems/api/interpreter"
     - "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
   timeout: 120
-  user_agent: "BangkokSidewalkAccessibility/0.2 (academic research project; contact: accessibility@bangkok.research)"
+  user_agent: "BangkokSidewalkAccessibility/0.2 (academic research project; contact: finn23982@gmail.com)"
   max_retries: 3
   retry_backoff_seconds: 5
 
