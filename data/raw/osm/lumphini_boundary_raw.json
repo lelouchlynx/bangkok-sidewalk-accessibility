@@ -1,0 +1,229 @@
+{
+  "metadata": {
+    "project": "Bangkok Sidewalk Accessibility Intelligence",
+    "phase": "Phase 2 MVP - Lumphini Pilot",
+    "download_timestamp_utc": "2026-09-29T21:07:34.570114+00:00",
+    "source": "OpenStreetMap via Overpass API",
+    "license": "Open Database License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/)",
+    "copyright": "© OpenStreetMap contributors",
+    "description": "Lumphini subdistrict (Khwaeng Lumphini) administrative boundary polygon",
+    "element_count": 1,
+    "osm3s_meta": {
+      "timestamp_osm_base": "2026-09-29T21:06:20Z",
+      "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+    },
+    "query": "[out:json][timeout:90];\nrel(3320984);\nout geom;\n"
+  },
+  "data": {
+    "version": 0.6,
+    "generator": "Overpass API 0.7.62.11 87bfad18",
+    "osm3s": {
+      "timestamp_osm_base": "2026-09-29T21:06:20Z",
+      "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+    },
+    "elements": [
+      {
+        "type": "relation",
+        "id": 3320984,
+        "bounds": {
+          "minlat": 13.7225037,
+          "minlon": 100.5366511,
+          "maxlat": 13.7493997,
+          "maxlon": 100.5529529
+        },
+        "members": [
+          {
+            "type": "way",
+            "ref": 872380802,
+            "role": "outer",
+            "geometry": [
+              {
+                "lat": 13.7225037,
+                "lon": 100.5529529
+              },
+              {
+                "lat": 13.7260498,
+                "lon": 100.5444745
+              }
+            ]
+          },
+          {
+            "type": "way",
+            "ref": 872380801,
+            "role": "outer",
+            "geometry": [
+              {
+                "lat": 13.7260498,
+                "lon": 100.5444745
+              },
+              {
+                "lat": 13.7280439,
+                "lon": 100.5397139
+              },
+              {
+                "lat": 13.7293009,
+                "lon": 100.5367013
+              },
+              {
+                "lat": 13.7293219,
+                "lon": 100.5366511
+              }
+            ]
+          },
+          {
+            "type": "way",
+            "ref": 835280935,
+            "role": "outer",
+            "geometry": [
+              {
+                "lat": 13.7493997,
+                "lon": 100.5410969
+              },
+              {
+                "lat": 13.74578,
+                "lon": 100.5405106
+              },
+              {
+                "lat": 13.7445328,
+                "lon": 100.5403086
+              },
+              {
+                "lat": 13.7363516,
+                "lon": 100.539058
+              },
+              {
+                "lat": 13.7359818,
+                "lon": 100.5390026
+              },
+              {
+                "lat": 13.7354964,
+                "lon": 100.5389304
+              },
+              {
+                "lat": 13.7354795,
+                "lon": 100.5389276
+              },
+              {
+                "lat": 13.735047,
+                "lon": 100.5388311
+              },
+              {
+                "lat": 13.7347421,
+                "lon": 100.5387291
+              },
+              {
+                "lat": 13.7309175,
+                "lon": 100.5372879
+              },
+              {
+                "lat": 13.7293219,
+                "lon": 100.5366511
+              }
+            ]
+          },
+          {
+            "type": "way",
+            "ref": 872380793,
+            "role": "outer",
+            "geometry": [
+              {
+                "lat": 13.7493997,
+                "lon": 100.5410969
+              },
+              {
+                "lat": 13.7493879,
+                "lon": 100.541208
+              },
+              {
+                "lat": 13.7493577,
+                "lon": 100.5414931
+              },
+              {
+                "lat": 13.7493151,
+                "lon": 100.5418958
+              },
+              {
+                "lat": 13.74899,
+                "lon": 100.5428828
+              },
+              {
+                "lat": 13.7487482,
+                "lon": 100.5440844
+              },
+              {
+                "lat": 13.7487051,
+                "lon": 100.5445742
+              },
+              {
+                "lat": 13.7485885,
+                "lon": 100.5461094
+              },
+              {
+                "lat": 13.748373,
+                "lon": 100.5480412
+              },
+              {
+                "lat": 13.7484147,
+                "lon": 100.5501098
+              }
+            ]
+          },
+          {
+            "type": "way",
+            "ref": 32050461,
+            "role": "outer",
+            "geometry": [
+              {
+                "lat": 13.7484147,
+                "lon": 100.5501098
+              },
+              {
+                "lat": 13.7436101,
+                "lon": 100.5506414
+              },
+              {
+                "lat": 13.7428412,
+                "lon": 100.5507256
+              }
+            ]
+          },
+          {
+            "type": "way",
+            "ref": 872380797,
+            "role": "outer",
+            "geometry": [
+              {
+                "lat": 13.7428412,
+                "lon": 100.5507256
+              },
+              {
+                "lat": 13.7225037,
+                "lon": 100.5529529
+              }
+            ]
+          },
+          {
+            "type": "node",
+            "ref": 2313566447,
+            "role": "label",
+            "lat": 13.7293398,
+            "lon": 100.5450896
+          }
+        ],
+        "tags": {
+          "admin_level": "8",
+          "boundary": "administrative",
+          "name": "แขวงลุมพินี",
+          "name:en": "Lumphini Subdistrict",
+          "name:th": "แขวงลุมพินี",
+          "name:th-Latn": "Khwaeng Lumphini",
+          "short_name": "ลุมพินี",
+          "short_name:th": "ลุมพินี",
+          "type": "boundary",
+          "wikidata": "Q3440364",
+          "wikipedia": "th:แขวงลุมพินี"
+        }
+      }
+    ]
+  }
+}
