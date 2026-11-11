@@ -11,3 +11,4 @@ geopandas>=0.14.0
 folium>=0.16.0
 networkx>=3.2.0
 tqdm>=4.66.0
+pytest>=8.0.0
