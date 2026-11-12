@@ -88,4 +88,4 @@ class TestCartographicOutputs:
 
         html_text = html_path.read_text(encoding="utf-8")
         assert "Bangkok Sidewalk Intelligence" in html_text
-        assert "CartoDB Positron" in html_text
+        assert "Esri World Street Map" in html_text

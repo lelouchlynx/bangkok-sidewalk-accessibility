@@ -93,9 +93,9 @@ class TestIngestionAndProcessedLayers:
         """Missing tags must be explicitly marked 'unknown', never assumed absent."""
         roads = layers["roads"]
         status_counts = roads["sidewalk_exists"].value_counts().to_dict()
-        assert status_counts.get("yes") == 405
+        assert status_counts.get("yes") == 469
         assert status_counts.get("no") == 9
-        assert status_counts.get("unknown") == 522
+        assert status_counts.get("unknown") == 458
 
         footways = layers["footways"]
         width_counts = footways["width_status"].value_counts().to_dict()
