@@ -1,89 +1,80 @@
 # Bangkok Sidewalk Accessibility Intelligence
 
-A data-driven pedestrian accessibility mapping and measurement system combining OpenStreetMap (OSM) topologies, computer vision on street-level imagery, and pedestrian network analysis for Bangkok, Thailand.
+A citywide pedestrian and wheeled accessibility mapping, network routing, and intelligence platform covering **all 50 administrative districts (Khet) of Bangkok, Thailand** (`1,567.4 km²`) alongside the **Khwaeng Lumphini** high-resolution pilot area (`3.39 km²`).
 
 ---
 
-## Phase 2 MVP: Lumphini Pilot Pipeline
+## Key Capabilities & System Architecture
 
-Phase 2 focuses on an achievable, verifiable Minimum Viable Product (MVP) centered on **Khwaeng Lumphini (Pathum Wan District, Bangkok)** to establish the foundational pedestrian network before fusing street-level imagery.
+1. **Bangkok-Wide 50-District & Lumphini OSM Extraction (`src/data/download.py`)**
+   * Resumable, partitioned Overpass QL client with automatic multi-mirror failover (`overpass-api.de`, `kumi.systems`, `mail.ru`).
+   * Extracts all 50 Bangkok administrative district polygons (`admin_level=6`, relation `92277`), `19,864` footway/cycleway segments (`2,940.72 km`), `20,216` pedestrian crossings, `2,611` stair barriers (`52.95 km`), `9,367` curb/tactile/barrier nodes, and `12,718` road segments (`3,285.50 km`).
+2. **Evidence-Aware Normalization, Recall Lift & Spatial Inference (`src/data/ingest.py`, `src/accessibility/rules.py`)**
+   * Strictly enforces **"Explicit Unknowns"**: missing OSM tags remain `"unknown"` and are never assumed negative or compliant.
+   * **Spatial Sidewalk Inference**: Uses UTM Zone 47N (`EPSG:32647`) hierarchy-buffered spatial intersections and bearing alignment (`≤45°`, relaxed to `≤75°` at road junctions) and shared flush street inference (`pedestrian_mall`, `living_street`) to achieve a **2.66x citywide coverage lift** (`2,995` explicit road tags $\to$ `7,955` confirmed segments, 62.55% confirmed sidewalk coverage).
+   * **Node-to-Edge Curb Propagation & Inferred Wheelchair Tier**: Spatially snaps lowered/flush curb cuts, accessible crossings, and ground-truth audits into parent ways, upgrading paved, flush corridors from unverified to verified wheelchair accessibility. Verified wheelchair corridors expanded from **1.22 km $\to$ 293.30 km** across Bangkok.
+   * **Verified Wheelchair vs. Bicycle/Shared-Path Separation**: Explicitly separates `verified_wheelchair` (`293.30 km`) from `bicycle_shared_evidence` (`536.46 km` of `highway=cycleway`, `bicycle=yes`, `cycleway=*`, and `ramp:bicycle=yes` corridors), ensuring bicycle infrastructure is utilized as supporting wheeled-mobility evidence without falsely certifying wheelchair compliance.
+3. **Computer Vision & Field-Audit Ground Truth Fusion (`src/computer_vision/fusion.py`)**
+   * Fuses high-resolution street-level computer vision obstacle/curb detections with validated field audits of newly renovated barrier-free corridors (such as **Thanon Yaowaphanit** and **Song Wat Road** in Samphanthawong Chinatown, Ratchadamnoen Klang, and Silom).
+   * Overrides missing OSM micro-attributes with empirical field measurements and street-level detections.
+4. **Topological Pedestrian Graph & Wheelchair Routing (`src/network/`)**
+   * Splits OSM ways at all shared intermediate junctions in metric `EPSG:32647` (`40,186` nodes and `42,978` edges citywide; `856` nodes and `956` edges in Lumphini).
+   * Compares standard ambulatory shortest paths (which may traverse overpass stairs) against strict barrier-free wheelchair paths (`G_wheelchair`), quantifying stair fragmentation (`+889` disconnected components citywide) and detour ratios (`1.0x` on shared parkways up to `14.4x` around un-ramped overpass stairs).
+5. **Multi-Criteria 50-District Scoring & Data Confidence Index (`src/accessibility/`)**
+   * Evaluates segments against Thailand's **Ministerial Regulation B.E. 2548 (2005) & B.E. 2564 (2021)** (`1.50 m` minimum unobstructed width, `2.00 m` preferred width).
+   * Computes a composite **Accessibility Intelligence Score (`0–100`)** across 5 sub-indices (`Coverage 30%`, `Continuity 25%`, `Crossings 20%`, `Barrier-Free 15%`, `Wheeled/Bike Support 10%`) paired with an orthogonal **Data Completeness Confidence Score (`0–100`)**.
+6. **Interactive Analytics Platform & Cartography (`app/`, `src/geospatial/maps.py`, `src/visualization/`)**
+   * Self-contained interactive web dashboard (`app/bangkok_accessibility_dashboard.html`) and local HTTP server (`app/server.py`) with 50-district search/filtering, sub-score radar charts, CV/Ground-Truth layer toggles, field audit inspector, and interactive route comparisons.
 
-### System Workflow
+---
+
+## Repository Structure
+
 ```text
-Lumphini Study Area (OSM Rel 3320984)
-            │
-            ▼
- Overpass QL Extraction Pipeline (src/data/download.py)
-            │
-            ▼
- Raw GeoJSON Ingestion & Normalization (src/data/ingest.py)
-            │
-            ├──► Dedicated Footways (lumphini_footways.geojson)
-            ├──► Stairs & Barriers (lumphini_stairs.geojson)
-            ├──► Crossings (lumphini_crossings.geojson)
-            ├──► Road Sidewalk Attributes (lumphini_roads_sidewalk_attributes.geojson)
-            └──► Combined Pedestrian Network (lumphini_pedestrian_network_combined.geojson)
-            │
-            ▼
- Cartographic Visualization (src/visualization/accessibility_map.py)
-            ├──► Interactive Web Map (reports/figures/lumphini_pedestrian_network_map.html)
-            └──► Publication Static Map (reports/figures/lumphini_pedestrian_network_map.png)
+bangkok-sidewalk-accessibility/
+├── app/
+│   ├── bangkok_accessibility_dashboard.html  # Standalone 50-district interactive web application
+│   ├── build_dashboard.py                    # Dashboard HTML/JS/Leaflet/Chart.js builder
+│   ├── server.py                             # Local HTTP server & JSON API (/api/summary, /api/error-audit)
+│   └── README.md
+├── configs/
+│   └── config.yaml                           # Declarative configuration (Lumphini + 50 Bangkok districts)
+├── data/
+│   ├── raw/osm/                              # Raw Lumphini & 50-district Bangkok Overpass JSON payloads
+│   └── processed/osm/                        # Normalized GeoJSON layers (Lumphini + bangkok/ 50 districts)
+├── experiments/
+│   ├── results.csv                           # Complete 50-district scored table & sub-scores
+│   ├── od_routing_results.csv                # Benchmark ambulatory vs. wheelchair OD routing metrics
+│   ├── bangkok_evaluation_summary.json       # Citywide evaluation & spatial inference lift summary
+│   └── bangkok_error_audit.json              # Missingness, bike-vs-wheelchair divergence & error audit
+├── notebooks/
+│   ├── 01_data_discovery.ipynb               # Lumphini & Bangkok dataset discovery
+│   ├── 02_dataset_exploration.ipynb          # 50-district infrastructure distributions
+│   ├── 03_image_annotation.ipynb             # Street-level obstacle & curb-ramp taxonomy
+│   ├── 04_computer_vision_baseline.ipynb     # Segmentation width & obstacle detection evaluation
+│   ├── 05_geospatial_features.ipynb          # UTM Zone 47N spatial join & density engineering
+│   ├── 06_accessibility_scoring.ipynb        # 50-district scoring & confidence index analysis
+│   ├── 07_pedestrian_network.ipynb           # Graph continuity & wheelchair detour routing
+│   └── 08_error_analysis.ipynb               # Scientific honesty & unknown-gap error analysis
+├── reports/
+│   ├── datasets/                             # data_sources.md & data_dictionary.md
+│   ├── methodology/                          # project_definition.md, accessibility_definition.md, phase2_osm_baseline.md
+│   ├── results/model_results.md              # Full 50-district empirical findings & rankings
+│   ├── error_analysis/error_analysis.md      # Data gaps, bike-vs-wheelchair divergence & failure modes
+│   └── figures/                              # Interactive HTML maps & 200 DPI publication PNG figures
+├── scripts/
+│   ├── run_bangkok_pipeline.py               # Master end-to-end 50-district Bangkok & Lumphini CLI
+│   └── run_osm_extraction.py                 # Phase 2 Lumphini pilot extraction CLI
+├── src/
+│   ├── data/                                 # download.py, ingest.py, validate.py
+│   ├── geospatial/                           # load.py, spatial_join.py, features.py, maps.py
+│   ├── network/                              # build_graph.py, analyze.py, routing.py
+│   ├── accessibility/                        # rules.py, aggregate.py, score.py
+│   ├── computer_vision/                      # preprocess.py, detect.py, segment.py, evaluate.py
+│   ├── evaluation/                           # metrics.py, error_analysis.py
+│   └── visualization/                        # accessibility_map.py, plots.py
+└── tests/                                    # 37 unit & integration tests (test_data, test_geospatial, test_accessibility, test_cv, test_attribution_and_recall)
 ```
-
----
-
-## Files Created & Architecture
-
-### 1. Configuration & Orchestration
-* **[`configs/config.yaml`](configs/config.yaml)**
-  * **Role:** Central declarative configuration for Phase 2.
-  * **Details:** Defines the study area boundary coordinates, OSM relation ID (`3320984`), Overpass endpoints with failover retry policies, national accessibility standards (e.g., 1.50m minimum unobstructed width per Ministerial Regulation B.E. 2548/2564), and output paths.
-* **[`scripts/run_osm_extraction.py`](scripts/run_osm_extraction.py)**
-  * **Role:** Reproducible end-to-end command-line interface (CLI).
-  * **How it works:** Sequentially executes data download, GeoJSON ingestion/normalization, map generation, and outputs a formatted statistical audit table. Supports `--skip-download` to rapidly reprocess local cached data.
-
-### 2. Core Source Code (`src/`)
-* **[`src/data/download.py`](src/data/download.py)**
-  * **Role:** Overpass API extraction client.
-  * **How it works:** Implements a resilient client with automatic failover across multiple Overpass mirrors (`overpass-api.de`, `kumi.systems`, `mail.ru`) and exponential backoff. Queries the administrative boundary polygon and pedestrian features (`highway=footway`, `pedestrian`, `steps`, `crossing`, and roads), saving raw JSON with an audit metadata envelope.
-* **[`src/data/ingest.py`](src/data/ingest.py)**
-  * **Role:** Raw data normalization and feature classification.
-  * **How it works:** Reconstructs geographic geometries (`LineString`, `Point`, `Polygon`) using Shapely and GeoPandas. Partitions raw features into distinct accessibility layers, enforces numeric parsing (e.g., width, steps), and strictly assigns `'unknown'` to unmapped or missing attributes to avoid false negative assumptions.
-* **[`src/visualization/accessibility_map.py`](src/visualization/accessibility_map.py)**
-  * **Role:** Dual-format cartographic rendering.
-  * **How it works:**
-    1. **Interactive HTML Map:** Generates a Leaflet/Folium web map utilizing CDN-hosted **CartoDB Positron** and **Esri WorldStreetMap** basemaps (avoiding 403 access restrictions from local `file://` contexts), featuring custom floating legends, layer toggles, and popups.
-    2. **Static Publication Map:** Renders a publication-ready 200 DPI Matplotlib figure with UTM metric coordinate frames, dedicated layer styling, and custom legends.
-* **[`src/geospatial/load.py`](src/geospatial/load.py)**
-  * **Role:** Geospatial loader and projection utility.
-  * **How it works:** Loads generated GeoJSON layers into GeoDataFrames with automated on-the-fly reprojection between WGS 84 (`EPSG:4326`) and Bangkok's UTM metric projection (`EPSG:32647` / UTM Zone 47N).
-
-### 3. Data Outputs
-* **`data/raw/osm/`**
-  * `lumphini_boundary_raw.json`: Raw Overpass relation payload with query metadata.
-  * `lumphini_pedestrian_network_raw.json`: 1,823 raw OSM pedestrian, transit, and road elements.
-* **`data/processed/osm/`**
-  * `lumphini_boundary.geojson`: Validated administrative subdistrict polygon.
-  * `lumphini_footways.geojson`: 428 dedicated sidewalk, pedestrian plaza, and park path segments (42.62 km).
-  * `lumphini_crossings.geojson`: 232 pedestrian crossings (signalized, zebra, and marked).
-  * `lumphini_stairs.geojson`: 57 stair and step segments cataloged as physical network barriers.
-  * `lumphini_roads_sidewalk_attributes.geojson`: 936 road segments with inferred sidewalk status (`yes`, `no`, `unknown`).
-  * `lumphini_pedestrian_network_combined.geojson`: 523 connected walkable line features for network routing.
-
-### 4. Visualizations (`reports/figures/`)
-* **[`reports/figures/lumphini_pedestrian_network_map.html`](reports/figures/lumphini_pedestrian_network_map.html)**: Interactive web map with layer filters, responsive legend, and inspection popups.
-* **[`reports/figures/lumphini_pedestrian_network_map.png`](reports/figures/lumphini_pedestrian_network_map.png)**: Publication-grade static overview map.
-
-### 5. Documentation & Research Reports (`reports/`)
-* **[`reports/datasets/data_sources.md`](reports/datasets/data_sources.md)**: Exhaustive reproducibility audit covering source organization, endpoints, access timestamps, licensing (ODbL 1.0), and limitations.
-* **[`reports/datasets/data_dictionary.md`](reports/datasets/data_dictionary.md)**: Column-by-column attribute reference for all GeoJSON layers.
-* **[`reports/methodology/phase2_osm_baseline.md`](reports/methodology/phase2_osm_baseline.md)**: Comprehensive empirical findings report detailing the Lumphini baseline analysis.
-* **[`notebooks/01_data_discovery.ipynb`](notebooks/01_data_discovery.ipynb)**: Executable Jupyter Notebook demonstrating dataset inspection, statistical metrics, and visual rendering.
-
-### 6. Testing & Environment
-* **[`tests/test_data.py`](tests/test_data.py)**: Unit tests for data ingestion, string parsing, and GeoJSON output validity.
-* **[`tests/test_geospatial.py`](tests/test_geospatial.py)**: Unit tests for topological validity, UTM projection, and metric distance computations.
-* **[`pyproject.toml`](pyproject.toml)** & **[`requirements.txt`](requirements.txt)**: Python package configuration, dependencies, and pytest options.
 
 ---
 
@@ -94,31 +85,26 @@ Lumphini Study Area (OSM Rel 3320984)
 source .venv/bin/activate
 ```
 
-### 2. Run OSM Extraction Pipeline
+### 2. Run the Full 50-District Bangkok & Lumphini Pipeline
 ```bash
-# Run full download from Overpass API, parse GeoJSON, generate maps, and print audit:
-python scripts/run_osm_extraction.py
+# Use cached processed GeoJSON layers (ultra-fast, ~15-30 seconds):
+python scripts/run_bangkok_pipeline.py --skip-download --skip-ingest
 
-# Or reprocess existing raw data without re-downloading:
-python scripts/run_osm_extraction.py --skip-download
+# Or run with full spatial propagation from cached raw Overpass JSON:
+python scripts/run_bangkok_pipeline.py --skip-download
+
+# Or run complete end-to-end extraction from live Overpass API:
+python scripts/run_bangkok_pipeline.py
 ```
 
-### 3. Run Tests
-```bash
-pytest tests/
+### 3. Launch the Interactive Analytics Platform
+Open `app/bangkok_accessibility_dashboard.html` directly in any browser, or run the local server:
+```powershell
+python app/server.py --port 8080
+# Open http://127.0.0.1:8080/
 ```
 
-### 4. View Interactive Map
-Open the generated HTML map in any modern web browser:
-```text
-file:///home/lelouch/Desktop/projects/bangkok-sidewalk-accessibility/reports/figures/lumphini_pedestrian_network_map.html
+### 4. Run Automated Tests
+```powershell
+pytest tests/ -v
 ```
-
----
-
-## Core Rules & Methodological Guardrails
-
-1. **Explicit Unknowns:** An unmapped sidewalk or width tag is marked as `'unknown'`. Missing OSM data is never treated as proof of absence.
-2. **Detection vs. Derived Distinction:** Directly observable targets (stairs, crosswalk markings) remain separated from network-level calculations (continuity, route accessibility).
-3. **No Premature Scoring:** Accessibility scores are not arbitrarily fabricated prior to data fusion and validation.
-4. **License & Provenance Integrity:** OpenStreetMap data is ingested under the Open Database License (ODbL) 1.0 with complete metadata traceability.

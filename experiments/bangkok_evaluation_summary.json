@@ -1,0 +1,121 @@
+{
+  "districts_evaluated": 50,
+  "total_bangkok_area_km2": 1567.39,
+  "total_footway_segments": 19864,
+  "total_footway_length_km": 2940.72,
+  "total_crossings": 20216,
+  "total_stair_segments": 2611,
+  "total_barrier_curb_nodes": 9367,
+  "total_road_segments": 12718,
+  "total_road_length_km": 3285.5,
+  "verified_wheelchair_km": 293.3,
+  "bicycle_shared_evidence_km": 536.46,
+  "mean_accessibility_score": 57.88,
+  "median_accessibility_score": 57.41,
+  "std_accessibility_score": 13.65,
+  "mean_data_confidence_score": 61.06,
+  "footway_distribution_gini": 0.3156,
+  "accessibility_score_gini": 0.1314,
+  "spatial_inference_lift": {
+    "total_road_segments": 12718,
+    "explicit_osm_yes": 2995,
+    "spatially_inferred_yes": 4960,
+    "total_confirmed_yes": 7955,
+    "explicit_yes_pct": 23.55,
+    "total_yes_pct": 62.55,
+    "coverage_lift_multiplier": 2.66,
+    "remaining_unknown_pct": 33.25
+  },
+  "network_continuity": {
+    "total_nodes": 40186,
+    "total_edges": 42978,
+    "total_length_km": 2968.041,
+    "walkable_length_km": 2915.727,
+    "stair_barrier_length_km": 52.314,
+    "verified_wheelchair_length_km": 292.829,
+    "bicycle_shared_length_km": 539.848,
+    "ambulatory_components": 3825,
+    "wheelchair_components": 4714,
+    "fragmentation_increase_components": 889,
+    "ambulatory_lcc_edge_ratio": 0.4902,
+    "wheelchair_lcc_edge_ratio": 0.422,
+    "wheelchair_lcc_length_km": 1139.843,
+    "barrier_free_edge_ratio": 0.9824,
+    "network_continuity_index": 0.7582,
+    "dead_end_node_count": 14072,
+    "dead_end_ratio": 0.3502
+  },
+  "top_5_districts": [
+    {
+      "district_name_en": "Phra Nakhon",
+      "accessibility_score": 87.45,
+      "accessibility_grade": "A (High Accessibility)"
+    },
+    {
+      "district_name_en": "Pathum Wan",
+      "accessibility_score": 85.39,
+      "accessibility_grade": "A (High Accessibility)"
+    },
+    {
+      "district_name_en": "Dusit",
+      "accessibility_score": 84.61,
+      "accessibility_grade": "A (High Accessibility)"
+    },
+    {
+      "district_name_en": "Bang Rak",
+      "accessibility_score": 83.47,
+      "accessibility_grade": "A (High Accessibility)"
+    },
+    {
+      "district_name_en": "Pom Prap Sattru Phai",
+      "accessibility_score": 79.77,
+      "accessibility_grade": "A (High Accessibility)"
+    }
+  ],
+  "bottom_5_districts": [
+    {
+      "district_name_en": "Bang Na",
+      "accessibility_score": 32.56,
+      "accessibility_grade": "D (Low / Fragmented)"
+    },
+    {
+      "district_name_en": "Phra Khanong",
+      "accessibility_score": 34.93,
+      "accessibility_grade": "D (Low / Fragmented)"
+    },
+    {
+      "district_name_en": "Nong Chok",
+      "accessibility_score": 39.51,
+      "accessibility_grade": "D (Low / Fragmented)"
+    },
+    {
+      "district_name_en": "Khlong Sam Wa",
+      "accessibility_score": 39.55,
+      "accessibility_grade": "D (Low / Fragmented)"
+    },
+    {
+      "district_name_en": "Rat Burana",
+      "accessibility_score": 41.5,
+      "accessibility_grade": "D (Low / Fragmented)"
+    }
+  ],
+  "lumphini_network_continuity": {
+    "total_nodes": 856,
+    "total_edges": 956,
+    "total_length_km": 42.583,
+    "walkable_length_km": 41.441,
+    "stair_barrier_length_km": 1.142,
+    "verified_wheelchair_length_km": 5.933,
+    "bicycle_shared_length_km": 7.651,
+    "ambulatory_components": 62,
+    "wheelchair_components": 84,
+    "fragmentation_increase_components": 22,
+    "ambulatory_lcc_edge_ratio": 0.6234,
+    "wheelchair_lcc_edge_ratio": 0.6172,
+    "wheelchair_lcc_length_km": 28.402,
+    "barrier_free_edge_ratio": 0.9732,
+    "network_continuity_index": 0.8308,
+    "dead_end_node_count": 274,
+    "dead_end_ratio": 0.3201
+  }
+}

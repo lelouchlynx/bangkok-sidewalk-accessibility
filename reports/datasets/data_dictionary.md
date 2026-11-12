@@ -128,6 +128,16 @@ Unified line network combining walkable footways, line crossings, and stair barr
 | `feature_id` | `str` | `"osm_way_..."` | Unique feature identifier |
 | `network_type` | `str` | `"footway"` (278), `"stairs"` (57), `"pedestrian_mall"` (54), `"park_path"` (48), `"sidewalk"` (48), `"crossing"` (38) | Edge functional classification |
 | `accessible_status` | `str` | `"walkable"` (466), `"barrier_stairs"` (57) | Baseline traversability class (`barrier_stairs` blocks wheelchair routing) |
+| `accessibility_evidence_class` | `str` | `"verified_wheelchair"`, `"bicycle_shared_evidence"`, `"walkable_unverified"`, `"barrier_stairs"` | Strict separation of verified wheelchair infrastructure vs. bicycle/shared-path supporting evidence |
+| `bicycle` | `str` | `"yes"`, `"designated"`, `"no"`, `"unknown"` | Explicit OSM bicycle traversability tag |
 | `width_m` | `float \| null` | `2.0`, `2.34`, `3.0`, or `null` (513) | Edge width in meters where known |
 | `surface` | `str` | `"unknown"` (365), `"paving_stones"` (65), `"asphalt"` (50), `"concrete"` (18), `"paved"` (17), `"metal"` (3), `"dirt"` (3), `"wood"` (1) | Edge surface material |
 | `geometry` | `LineString` | `LINESTRING (...)` | Edge geometry |
+
+---
+
+## 7. Bangkok 50-District Layers (`data/processed/osm/bangkok/`)
+
+* **`bangkok_districts.geojson`** (`50` features, `Polygon`/`MultiPolygon`, `1,567.39 km²`): Administrative district polygons with `osm_id`, `district_code`, `name` (Thai), `name_en`, `district_name_en`, and `area_km2`.
+* **`bangkok_districts_accessibility_scored.geojson`** (`50` features) & **`experiments/results.csv`**: Enriched 50-district dataset containing all physical counts (`footway_segments`, `footway_length_km`, `verified_wheelchair_km`, `bicycle_shared_km`, `crossing_count`, `stair_segments`, `road_sidewalk_yes/no/unknown`), normalized densities, 5 component sub-scores (`subscore_coverage`, `subscore_continuity`, `subscore_crossings`, `subscore_barrier_free`, `subscore_wheeled_support`), composite `accessibility_score` (`0–100`), `data_confidence_score` (`0–100`), `accessibility_grade`, and `accessibility_rank` (`1..50`).
+* **`bangkok_footways.geojson`** (`19,864` features, `2,940.72 km`), **`bangkok_crossings.geojson`** (`20,216` features), **`bangkok_stairs.geojson`** (`2,611` features, `52.95 km`), **`bangkok_barriers.geojson`** (`9,367` curb/tactile/barrier nodes), **`bangkok_roads_sidewalk_attributes.geojson`** (`12,718` road segments, `3,285.50 km`), and **`bangkok_pedestrian_network_combined.geojson`** (`25,404` edges).

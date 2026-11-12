@@ -1,0 +1,106 @@
+{
+  "attribute_missingness_pct": {
+    "footway_width_unknown_pct": 97.66,
+    "footway_surface_unknown_pct": 67.0,
+    "footway_wheelchair_unknown_pct": 99.5,
+    "crossing_kerb_unknown_pct": 99.85,
+    "crossing_signals_unknown_pct": 76.13,
+    "crossing_tactile_unknown_pct": 99.2,
+    "stairs_ramp_unknown_pct": 89.31,
+    "stairs_handrail_unknown_pct": 79.47,
+    "road_sidewalk_unknown_pct": 33.25
+  },
+  "bicycle_vs_wheelchair_divergence": {
+    "verified_wheelchair_footways": 549,
+    "bicycle_shared_unverified_footways": 1716,
+    "stairs_with_bicycle_ramp_but_not_wheelchair": 17,
+    "scientific_guardrail": "Bicycle lanes (highway=cycleway, bicycle=yes) and bicycle stair channels (ramp:bicycle=yes) are separated into 'bicycle_shared_evidence' and excluded from 'verified_wheelchair'."
+  },
+  "topological_and_vertical_layer_risks": {
+    "elevated_or_underground_footway_segments": 3584,
+    "bridge_or_skywalk_segments": 3602,
+    "explanation": "Elevated skywalks (layer=1/2) connect via highway=steps or elevators. Without explicit elevator nodes mapped in OSM, skywalk segments linked only by stairs become disconnected islands in strict wheelchair subgraphs."
+  },
+  "lowest_confidence_districts": [
+    {
+      "district_name_en": "Phra Khanong",
+      "name": "เขตพระโขนง",
+      "footway_segments": 55,
+      "road_sidewalk_unknown_ratio": 0.849,
+      "data_confidence_score": 26.72,
+      "accessibility_score": 34.93
+    },
+    {
+      "district_name_en": "Bang Na",
+      "name": "เขตบางนา",
+      "footway_segments": 154,
+      "road_sidewalk_unknown_ratio": 0.787,
+      "data_confidence_score": 35.64,
+      "accessibility_score": 32.56
+    },
+    {
+      "district_name_en": "Rat Burana",
+      "name": "เขตราษฎร์บูรณะ",
+      "footway_segments": 124,
+      "road_sidewalk_unknown_ratio": 0.75,
+      "data_confidence_score": 36.3,
+      "accessibility_score": 41.5
+    },
+    {
+      "district_name_en": "Nong Chok",
+      "name": "เขตหนองจอก",
+      "footway_segments": 296,
+      "road_sidewalk_unknown_ratio": 0.836,
+      "data_confidence_score": 38.34,
+      "accessibility_score": 39.51
+    },
+    {
+      "district_name_en": "Khlong Sam Wa",
+      "name": "เขตคลองสามวา",
+      "footway_segments": 161,
+      "road_sidewalk_unknown_ratio": 0.748,
+      "data_confidence_score": 40.24,
+      "accessibility_score": 39.55
+    },
+    {
+      "district_name_en": "Don Mueang",
+      "name": "เขตดอนเมือง",
+      "footway_segments": 267,
+      "road_sidewalk_unknown_ratio": 0.71,
+      "data_confidence_score": 42.34,
+      "accessibility_score": 44.44
+    },
+    {
+      "district_name_en": "Chom Thong",
+      "name": "เขตจอมทอง",
+      "footway_segments": 185,
+      "road_sidewalk_unknown_ratio": 0.667,
+      "data_confidence_score": 42.72,
+      "accessibility_score": 44.7
+    },
+    {
+      "district_name_en": "Khan Na Yao",
+      "name": "เขตคันนายาว",
+      "footway_segments": 293,
+      "road_sidewalk_unknown_ratio": 0.655,
+      "data_confidence_score": 44.01,
+      "accessibility_score": 45.52
+    },
+    {
+      "district_name_en": "Saphan Sung",
+      "name": "เขตสะพานสูง",
+      "footway_segments": 214,
+      "road_sidewalk_unknown_ratio": 0.616,
+      "data_confidence_score": 45.65,
+      "accessibility_score": 51.47
+    },
+    {
+      "district_name_en": "Thung Khru",
+      "name": "เขตทุ่งครุ",
+      "footway_segments": 305,
+      "road_sidewalk_unknown_ratio": 0.578,
+      "data_confidence_score": 48.66,
+      "accessibility_score": 51.91
+    }
+  ]
+}

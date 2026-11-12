@@ -1,8 +1,7 @@
 # Data Sources & Provenance Audit
 
 **Project:** Bangkok Sidewalk Accessibility Intelligence  
-**Phase:** Phase 2 MVP — Khwaeng Lumphini Pilot Area  
-**Study Area:** Khwaeng Lumphini, Khet Pathum Wan, Bangkok, Thailand (OSM Relation `3320984`)
+**Scope:** All 50 Administrative Districts (Khet) of Bangkok (`1,567.39 km²`, OSM Relation `92277`) & Khwaeng Lumphini Pilot Area (`3.39 km²`, OSM Relation `3320984`)
 
 ---
 
@@ -40,6 +39,13 @@
      * Pedestrian crossings (`node["highway"="crossing"]`, `node["crossing"]`, `way["footway"="crossing"]`)
      * Curb, tactile paving, and barrier nodes (`node["kerb"]`, `node["tactile_paving"]`, `node["barrier"]`)
      * Vehicular road network (`highway=primary`, `secondary`, `tertiary`, `residential`, `service`, `unclassified`)
+
+### 1.3 Bangkok Citywide 50-District Raw Artifacts (`data/raw/osm/bangkok/`)
+1. **`bangkok_districts_raw.json`**: **50** administrative district relations (`admin_level=6`, `boundary=administrative`) inside `rel(92277)` (`Krung Thep Maha Nakhon`).
+2. **`bangkok_pedestrian_ways_raw.json`**: **25,505** dedicated pedestrian ways, sidewalks, cycleways (`highway=cycleway`, `way["cycleway"]`), steps, paths, and living streets across Bangkok.
+3. **`bangkok_crossings_barriers_raw.json`**: **29,368** pedestrian crossings, curb transition nodes (`node["kerb"]`), tactile paving nodes, and physical barrier points (`node["barrier"]`).
+4. **`bangkok_roads_sidewalk_raw.json`**: **12,718** arterial/collector road ways (`primary`, `secondary`, `tertiary`) and sidewalk/cycleway-tagged streets across Bangkok.
+* **Total Deduplicated Citywide Elements:** **64,670** unique OSM elements.
 
 ---
 
