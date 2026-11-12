@@ -57,21 +57,29 @@ def create_interactive_map(
         control_scale=True,
     )
 
-    # Base Tile Layer: CartoDB Positron (Reliable, fast CDN, optimal for vector contrast)
-    folium.TileLayer(
-        tiles="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png",
-        subdomains="abcd",
-        name="CartoDB Positron (Clean Light)",
-        attr='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        max_zoom=20,
-        control=True,
-    ).add_to(m)
-
-    # Secondary Base Tile Layer: Esri WorldStreetMap
+    # Base Tile Layer 1: Esri World Street Map (Keyless, no watermark on file://)
     folium.TileLayer(
         tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
         name="Esri World Street Map",
         attr="Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China, Esri (Thailand), TomTom",
+        max_zoom=19,
+        control=True,
+    ).add_to(m)
+
+    # Base Tile Layer 2: Esri Light Gray Canvas (Clean Light)
+    folium.TileLayer(
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+        name="Esri Light Gray Canvas",
+        attr="Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ",
+        max_zoom=16,
+        control=True,
+    ).add_to(m)
+
+    # Base Tile Layer 3: Esri World Imagery (Satellite)
+    folium.TileLayer(
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        name="Esri World Imagery (Satellite)",
+        attr="Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
         max_zoom=19,
         control=True,
     ).add_to(m)
