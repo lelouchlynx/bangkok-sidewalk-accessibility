@@ -1,0 +1,160 @@
+"""
+District-Level Spatial Aggregation Module.
+
+Aggregates pedestrian footways, sidewalks, cycleways, crossings, stairs,
+barriers, and road sidewalk attributes across all 50 Bangkok administrative
+districts (Khet).
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Dict
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+
+from src.accessibility.rules import MIN_UNOBSTRUCTED_WIDTH_M
+from src.geospatial.features import compute_district_geospatial_features
+from src.geospatial.spatial_join import BANGKOK_UTM_CRS, assign_districts_to_features
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logger = logging.getLogger(__name__)
+
+
+def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFrame:
+    """
+    Spatially join all Bangkok infrastructure layers to the 50 Bangkok districts
+    and compute per-district physical, barrier, bicycle-evidence, and data-gap metrics.
+    """
+    gdf_districts = layers.get("districts", gpd.GeoDataFrame()).copy()
+    if gdf_districts.empty:
+        raise ValueError("Cannot aggregate by district: 'districts' layer is empty.")
+
+    if "area_km2" not in gdf_districts.columns:
+        gdf_districts["area_km2"] = (gdf_districts.to_crs(BANGKOK_UTM_CRS).area / 1e6).round(3)
+
+    # Spatially join each infrastructure layer to districts and project to UTM for lengths
+    fw = assign_districts_to_features(layers.get("footways", gpd.GeoDataFrame()), gdf_districts)
+    cr = assign_districts_to_features(layers.get("crossings", gpd.GeoDataFrame()), gdf_districts)
+    st = assign_districts_to_features(layers.get("stairs", gpd.GeoDataFrame()), gdf_districts)
+    br = assign_districts_to_features(layers.get("barriers", gpd.GeoDataFrame()), gdf_districts)
+    rd = assign_districts_to_features(layers.get("roads", gpd.GeoDataFrame()), gdf_districts)
+
+    if not fw.empty:
+        fw_utm = fw.to_crs(BANGKOK_UTM_CRS)
+        fw["length_km"] = fw_utm.geometry.length / 1000.0
+        fw["width_num"] = pd.to_numeric(fw.get("width_m"), errors="coerce")
+    if not st.empty:
+        st_utm = st.to_crs(BANGKOK_UTM_CRS)
+        st["length_km"] = st_utm.geometry.length / 1000.0
+    if not rd.empty:
+        rd_utm = rd.to_crs(BANGKOK_UTM_CRS)
+        rd["length_km"] = rd_utm.geometry.length / 1000.0
+
+    rows = []
+    for _, d_row in gdf_districts.iterrows():
+        d_en = str(d_row["district_name_en"])
+
+        fw_d = fw[fw["district_name_en"] == d_en] if not fw.empty else gpd.GeoDataFrame()
+        cr_d = cr[cr["district_name_en"] == d_en] if not cr.empty else gpd.GeoDataFrame()
+        st_d = st[st["district_name_en"] == d_en] if not st.empty else gpd.GeoDataFrame()
+        br_d = br[br["district_name_en"] == d_en] if not br.empty else gpd.GeoDataFrame()
+        rd_d = rd[rd["district_name_en"] == d_en] if not rd.empty else gpd.GeoDataFrame()
+
+        # Footway & Bikeable metrics
+        fw_segs = len(fw_d)
+        fw_len_km = float(fw_d["length_km"].sum()) if not fw_d.empty else 0.0
+        sidewalk_segs = int((fw_d["target_type"] == "sidewalk").sum()) if not fw_d.empty else 0
+        cycleway_segs = int((fw_d["target_type"] == "cycleway").sum()) if not fw_d.empty else 0
+
+        if not fw_d.empty and "accessibility_evidence_class" in fw_d.columns:
+            vc_mask = fw_d["accessibility_evidence_class"] == "verified_wheelchair"
+            bk_mask = fw_d["accessibility_evidence_class"] == "bicycle_shared_evidence"
+            verified_wc_segs = int(vc_mask.sum())
+            verified_wc_km = float(fw_d.loc[vc_mask, "length_km"].sum())
+            bike_shared_segs = int(bk_mask.sum())
+            bike_shared_km = float(fw_d.loc[bk_mask, "length_km"].sum())
+        else:
+            verified_wc_segs = 0
+            verified_wc_km = 0.0
+            bike_shared_segs = 0
+            bike_shared_km = 0.0
+
+        width_measured = int((fw_d["width_status"] == "measured").sum()) if not fw_d.empty and "width_status" in fw_d.columns else 0
+        width_compliant = int((fw_d["width_num"] >= MIN_UNOBSTRUCTED_WIDTH_M).sum()) if not fw_d.empty and "width_num" in fw_d.columns else 0
+        width_unknown = fw_segs - width_measured
+
+        # Crossings
+        crossing_cnt = len(cr_d)
+        sig_crossings = int((cr_d["traffic_signals"] == "yes").sum()) if not cr_d.empty and "traffic_signals" in cr_d.columns else 0
+        marked_crossings = int(cr_d["crossing_type"].isin(["marked", "zebra", "traffic_signals"]).sum()) if not cr_d.empty and "crossing_type" in cr_d.columns else 0
+        curb_lowered = int(cr_d["kerb"].isin(["lowered", "flush"]).sum()) if not cr_d.empty and "kerb" in cr_d.columns else 0
+        tactile_crossings = int((cr_d["tactile_paving"] == "yes").sum()) if not cr_d.empty and "tactile_paving" in cr_d.columns else 0
+
+        # Stairs & Ramps
+        stair_segs = len(st_d)
+        stair_len_km = float(st_d["length_km"].sum()) if not st_d.empty else 0.0
+        ramped_stairs = int((st_d["ramp"] == "yes").sum()) if not st_d.empty and "ramp" in st_d.columns else 0
+        bike_ramped_stairs = int((st_d.get("ramp_bicycle", pd.Series(dtype=str)) == "yes").sum()) if not st_d.empty else 0
+        unramped_stairs = max(stair_segs - ramped_stairs - bike_ramped_stairs, 0)
+
+        # Barriers & Curbs
+        barrier_cnt = len(br_d)
+        obstacle_nodes = int((br_d["node_role"] == "physical_obstacle").sum()) if not br_d.empty and "node_role" in br_d.columns else 0
+        accessible_curb_nodes = int((br_d["node_role"] == "accessible_curb_or_gate").sum()) if not br_d.empty and "node_role" in br_d.columns else 0
+
+        # Roads
+        road_segs = len(rd_d)
+        road_len_km = float(rd_d["length_km"].sum()) if not rd_d.empty else 0.0
+        rd_sw_yes = int((rd_d["sidewalk_exists"] == "yes").sum()) if not rd_d.empty and "sidewalk_exists" in rd_d.columns else 0
+        rd_sw_no = int((rd_d["sidewalk_exists"] == "no").sum()) if not rd_d.empty and "sidewalk_exists" in rd_d.columns else 0
+        rd_sw_unk = int((rd_d["sidewalk_exists"] == "unknown").sum()) if not rd_d.empty and "sidewalk_exists" in rd_d.columns else 0
+        rd_cycle = int((~rd_d.get("cycleway", pd.Series("unknown", index=rd_d.index)).isin(["unknown", "no", "none"])).sum()) if not rd_d.empty else 0
+
+        rows.append({
+            "osm_id": d_row["osm_id"],
+            "district_code": d_row.get("district_code", f"BKK-{d_row['osm_id']}"),
+            "name": d_row["name"],
+            "name_en": d_row["name_en"],
+            "district_name_en": d_en,
+            "area_km2": float(d_row["area_km2"]),
+            "footway_segments": fw_segs,
+            "footway_length_km": round(fw_len_km, 3),
+            "sidewalk_segments": sidewalk_segs,
+            "cycleway_segments": cycleway_segs,
+            "verified_wheelchair_segments": verified_wc_segs,
+            "verified_wheelchair_km": round(verified_wc_km, 3),
+            "bicycle_shared_segments": bike_shared_segs,
+            "bicycle_shared_km": round(bike_shared_km, 3),
+            "width_measured_segments": width_measured,
+            "width_compliant_segments": width_compliant,
+            "width_unknown_segments": width_unknown,
+            "crossing_count": crossing_cnt,
+            "signalized_crossings": sig_crossings,
+            "marked_crossings": marked_crossings,
+            "curb_lowered_crossings": curb_lowered,
+            "tactile_crossings": tactile_crossings,
+            "stair_segments": stair_segs,
+            "stair_length_km": round(stair_len_km, 3),
+            "ramped_stairs": ramped_stairs,
+            "bicycle_ramped_stairs": bike_ramped_stairs,
+            "unramped_barrier_stairs": unramped_stairs,
+            "barrier_node_count": barrier_cnt,
+            "physical_obstacle_nodes": obstacle_nodes,
+            "accessible_curb_nodes": accessible_curb_nodes,
+            "road_segments": road_segs,
+            "road_length_km": round(road_len_km, 3),
+            "road_sidewalk_yes": rd_sw_yes,
+            "road_sidewalk_no": rd_sw_no,
+            "road_sidewalk_unknown": rd_sw_unk,
+            "road_cycleway_segments": int(rd_cycle),
+            "geometry": d_row.geometry,
+        })
+
+    agg_df = pd.DataFrame(rows)
+    enriched_df = compute_district_geospatial_features(agg_df)
+    gdf_out = gpd.GeoDataFrame(enriched_df, geometry="geometry", crs=gdf_districts.crs or "EPSG:4326")
+    logger.info("Aggregated accessibility metrics across %d Bangkok districts.", len(gdf_out))
+    return gdf_out
