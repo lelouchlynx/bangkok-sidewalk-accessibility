@@ -17,6 +17,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 DEFAULT_PROCESSED_DIR = Path("data/processed/osm")
+DEFAULT_BANGKOK_PROCESSED_DIR = Path("data/processed/osm/bangkok")
 BANGKOK_UTM_CRS = "EPSG:32647"  # WGS 84 / UTM zone 47N (metric projection for Bangkok)
 
 
@@ -59,6 +60,48 @@ def load_lumphini_layers(
             logger.info("Loaded layer '%s' with %d features (CRS: %s)", name, len(gdf), gdf.crs)
         else:
             logger.warning("Layer file not found: %s", path)
+            gdfs[name] = gpd.GeoDataFrame()
+
+    return gdfs
+
+
+def load_bangkok_layers(
+    processed_dir: Path = DEFAULT_BANGKOK_PROCESSED_DIR,
+    to_utm: bool = False,
+) -> Dict[str, gpd.GeoDataFrame]:
+    """
+    Load all standardized Bangkok-wide GeoJSON layers (50 districts + infrastructure).
+
+    Returns:
+        Dictionary containing GeoDataFrames:
+            - 'districts': All 50 Bangkok administrative district polygons
+            - 'footways': Dedicated sidewalks, paths, and cycleways
+            - 'crossings': Pedestrian crossing points and ways
+            - 'stairs': Stairs/step barrier segments
+            - 'barriers': Curb, tactile paving, and physical barrier nodes
+            - 'roads': Road network with sidewalk and cycleway status
+            - 'combined_network': Unified pedestrian/wheeled routing network
+    """
+    layers = {
+        "districts": processed_dir / "bangkok_districts.geojson",
+        "footways": processed_dir / "bangkok_footways.geojson",
+        "crossings": processed_dir / "bangkok_crossings.geojson",
+        "stairs": processed_dir / "bangkok_stairs.geojson",
+        "barriers": processed_dir / "bangkok_barriers.geojson",
+        "roads": processed_dir / "bangkok_roads_sidewalk_attributes.geojson",
+        "combined_network": processed_dir / "bangkok_pedestrian_network_combined.geojson",
+    }
+
+    gdfs: Dict[str, gpd.GeoDataFrame] = {}
+    for name, path in layers.items():
+        if path.exists():
+            gdf = gpd.read_file(path)
+            if to_utm and not gdf.empty:
+                gdf = gdf.to_crs(BANGKOK_UTM_CRS)
+            gdfs[name] = gdf
+            logger.info("Loaded Bangkok layer '%s' with %d features (CRS: %s)", name, len(gdf), gdf.crs)
+        else:
+            logger.warning("Bangkok layer file not found: %s", path)
             gdfs[name] = gpd.GeoDataFrame()
 
     return gdfs

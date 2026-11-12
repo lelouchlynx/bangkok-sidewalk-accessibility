@@ -90,6 +90,89 @@ def parse_boundary(raw_boundary_path: Path) -> gpd.GeoDataFrame:
     return gdf
 
 
+def parse_bangkok_districts(raw_districts_path: Path) -> gpd.GeoDataFrame:
+    """Parse all 50 Bangkok administrative district relations (admin_level=6) into a GeoDataFrame."""
+    with open(raw_districts_path, "r", encoding="utf-8") as f:
+        content = json.load(f)
+
+    elements = content.get("data", {}).get("elements", [])
+    if not elements:
+        raise ValueError(f"No district elements found in {raw_districts_path}")
+
+    records = []
+    for elem in elements:
+        if elem.get("type") != "relation":
+            continue
+        tags = elem.get("tags", {})
+        members = elem.get("members", [])
+
+        outer_lines = []
+        for m in members:
+            if m.get("role") in ("outer", "") and "geometry" in m:
+                coords = [(pt["lon"], pt["lat"]) for pt in m["geometry"]]
+                if len(coords) >= 2:
+                    outer_lines.append(LineString(coords))
+
+        poly_geom = None
+        if outer_lines:
+            merged = linemerge(outer_lines)
+            polys = list(polygonize(merged))
+            if polys:
+                poly_geom = polys[0] if len(polys) == 1 else MultiPolygon(polys)
+            else:
+                all_pts = [pt for line in outer_lines for pt in line.coords]
+                if len(all_pts) >= 3:
+                    poly_geom = Polygon(all_pts).convex_hull
+
+        if poly_geom is None and "bounds" in elem:
+            b = elem["bounds"]
+            poly_geom = Polygon([
+                (b["minlon"], b["minlat"]),
+                (b["maxlon"], b["minlat"]),
+                (b["maxlon"], b["maxlat"]),
+                (b["minlon"], b["maxlat"]),
+            ])
+
+        if poly_geom is None or poly_geom.is_empty:
+            continue
+
+        if not poly_geom.is_valid:
+            poly_geom = poly_geom.buffer(0)
+
+        name_th = tags.get("name:th", tags.get("name", "unknown"))
+        name_en = tags.get("name:en", tags.get("int_name", name_th))
+        # Clean 'District' / 'Khet' prefix/suffix for standardized district_name_en
+        clean_en = (
+            str(name_en)
+            .replace("District", "")
+            .replace("Khet ", "")
+            .strip()
+        )
+
+        records.append({
+            "osm_id": elem.get("id"),
+            "osm_type": "relation",
+            "district_code": tags.get("ISO3166-2", tags.get("ref", f"BKK-{elem.get('id')}")),
+            "name": name_th,
+            "name_en": name_en,
+            "district_name_en": clean_en if clean_en else name_en,
+            "admin_level": tags.get("admin_level", "6"),
+            "boundary": tags.get("boundary", "administrative"),
+            "source": "OpenStreetMap",
+            "license": "ODbL 1.0",
+            "geometry": poly_geom,
+        })
+
+    gdf = gpd.GeoDataFrame(records, crs="EPSG:4326")
+    if not gdf.empty:
+        gdf_utm = gdf.to_crs("EPSG:32647")
+        gdf["area_km2"] = (gdf_utm.area / 1e6).round(3)
+        gdf = gdf.sort_values("district_name_en").reset_index(drop=True)
+
+    logger.info("Parsed %d Bangkok district boundaries (valid: %s)", len(gdf), gdf.is_valid.all() if not gdf.empty else False)
+    return gdf
+
+
 import numpy as np
 
 
@@ -106,41 +189,54 @@ def compute_line_bearing(line: LineString) -> float:
 def infer_road_sidewalk_presence(
     gdf_roads: gpd.GeoDataFrame,
     gdf_footways: gpd.GeoDataFrame,
+    gdf_crossings: Optional[gpd.GeoDataFrame] = None,
+    relax_junction_alignment: bool = True,
 ) -> gpd.GeoDataFrame:
     """
-    Update road sidewalk_exists status using spatial evidence from dedicated footways.
+    Update road sidewalk_exists status using spatial evidence from dedicated footways,
+    shared flush pedestrian streets (pedestrian_mall, living_street), and crossings.
 
     Rules:
-    1. If explicit OSM tag says yes or no, preserve it.
-    2. If sidewalk_exists is unknown:
+    1. If road itself is a shared flush pedestrian street (living_street or pedestrian),
+       classify as sidewalk_exists='yes' with evidence 'shared_flush_street'.
+    2. If explicit OSM tag says yes or no, preserve it.
+    3. If sidewalk_exists is unknown:
        - Check nearby/intersecting dedicated footways, sidewalks, or pedestrian plazas.
        - A dedicated footway alongside the road provides supporting evidence if:
          a) It matches the road's name (Thai or English).
-         b) It is explicitly tagged as footway=sidewalk.
+         b) It is explicitly tagged as footway=sidewalk or pedestrian_mall or living_street.
          c) It traverses alongside the road corridor with parallel orientation (diff <= 45 deg)
-            and significant length (>= 8.0 m or >= 25% of road segment length).
+            or at junction/corners (diff <= 75 deg within intersection zone)
+            with significant length (>= 5.0 m or >= 15% of road segment length).
+         d) Snapped accessible crossing nodes connect across the corridor.
        - If supporting evidence is found, update sidewalk_exists to 'yes' and record evidence type.
        - If no sufficient evidence is found, keep 'unknown'.
     """
-    if gdf_roads.empty or gdf_footways.empty:
-        if not gdf_roads.empty and "sidewalk_evidence" not in gdf_roads.columns:
-            gdf_roads["sidewalk_evidence"] = gdf_roads["sidewalk_exists"].map(
-                {"yes": "osm_tag_explicit", "no": "osm_tag_negative", "unknown": "insufficient_evidence"}
-            ).fillna("insufficient_evidence")
+    if gdf_roads.empty:
         return gdf_roads
 
     utm_crs = "EPSG:32647"  # WGS 84 / UTM zone 47N for metric buffers
 
     roads_utm = gdf_roads.to_crs(utm_crs)
-    footways_utm = gdf_footways.to_crs(utm_crs)
+    has_footways = gdf_footways is not None and not gdf_footways.empty
+    footways_utm = gdf_footways.to_crs(utm_crs) if has_footways else None
+    crossings_utm = gdf_crossings.to_crs(utm_crs) if (gdf_crossings is not None and not gdf_crossings.empty) else None
 
     updated_status = []
     evidence_types = []
 
-    sindex = footways_utm.sindex
+    sindex = footways_utm.sindex if has_footways else None
+    cr_sindex = crossings_utm.sindex if crossings_utm is not None else None
 
     for idx, road in roads_utm.iterrows():
         current_status = road.get("sidewalk_exists", "unknown")
+        r_hw = str(road.get("highway", "")).strip().lower()
+
+        # Rule 1: Shared flush streets (living_street, pedestrian) are inherently walkable flush surfaces
+        if r_hw in ("pedestrian", "living_street"):
+            updated_status.append("yes")
+            evidence_types.append("shared_flush_street")
+            continue
 
         if current_status == "yes":
             updated_status.append("yes")
@@ -159,27 +255,35 @@ def infer_road_sidewalk_presence(
             continue
 
         r_len = r_geom.length
-        r_hw = str(road.get("highway", "")).strip().lower()
         r_name = str(road.get("name", "")).strip()
         r_name_en = str(road.get("name_en", "")).strip().lower()
 
-        # Dynamic search buffer based on road hierarchy
+        # Dynamic search buffer based on road hierarchy (relaxed for wide avenues and junctions)
         if r_hw in ("primary", "secondary"):
-            buf_dist = 18.0
+            buf_dist = 24.0 if relax_junction_alignment else 18.0
         elif r_hw == "tertiary":
-            buf_dist = 15.0
+            buf_dist = 18.0 if relax_junction_alignment else 15.0
         else:
-            buf_dist = 12.0
+            buf_dist = 15.0 if relax_junction_alignment else 12.0
 
         buf = r_geom.buffer(buf_dist)
-        cand_indices = [int(i) for i in sindex.intersection(buf.bounds)]
-        candidates = footways_utm.iloc[cand_indices]
-        candidates = candidates[candidates.intersects(buf)]
-
         has_evidence = False
         evidence_reason = "insufficient_evidence"
 
-        for _, fw in candidates.iterrows():
+        if sindex is not None and footways_utm is not None:
+            cand_indices = [int(i) for i in sindex.intersection(buf.bounds)]
+            candidates = footways_utm.iloc[cand_indices]
+            candidates = candidates[candidates.intersects(buf)]
+        else:
+            candidates = footways_utm.iloc[0:0] if footways_utm is not None else None
+
+        # Check road endpoints for junction/corner analysis
+        road_coords = list(r_geom.coords)
+        road_endpoints = [Point(road_coords[0]), Point(road_coords[-1])] if len(road_coords) >= 2 else []
+
+        candidates_iter = candidates.iterrows() if (candidates is not None and not candidates.empty) else []
+
+        for _, fw in candidates_iter:
             fw_geom = fw.geometry
             if fw_geom is None or fw_geom.is_empty:
                 continue
@@ -196,8 +300,13 @@ def infer_road_sidewalk_presence(
                 evidence_reason = "spatial_name_match"
                 break
 
-            # Criteria B: Explicit Dedicated Sidewalk Geometry
+            # Criteria B: Explicit Dedicated Sidewalk or Shared Flush Street Geometry
             if fw_type == "sidewalk":
+                has_evidence = True
+                evidence_reason = "spatial_dedicated_sidewalk"
+                break
+
+            if relax_junction_alignment and fw_type in ("pedestrian_mall", "living_street"):
                 has_evidence = True
                 evidence_reason = "spatial_dedicated_sidewalk"
                 break
@@ -206,7 +315,10 @@ def infer_road_sidewalk_presence(
             inter = fw_geom.intersection(buf)
             if not inter.is_empty:
                 inter_len = inter.length
-                if inter_len >= 8.0 or (r_len > 0 and (inter_len / r_len) >= 0.25):
+                min_len = 5.0 if relax_junction_alignment else 8.0
+                min_ratio = 0.15 if relax_junction_alignment else 0.25
+
+                if inter_len >= min_len or (r_len > 0 and (inter_len / r_len) >= min_ratio):
                     r_ang = compute_line_bearing(r_geom)
                     fw_ang = compute_line_bearing(fw_geom)
                     ang_diff = abs(r_ang - fw_ang)
@@ -216,6 +328,22 @@ def infer_road_sidewalk_presence(
                         has_evidence = True
                         evidence_reason = "spatial_parallel_footway"
                         break
+                    # Corner and junction relaxation: footway turning or intersecting at road junction
+                    if relax_junction_alignment and road_endpoints:
+                        near_endpoint = any(pt.distance(fw_geom) <= 12.0 for pt in road_endpoints) or r_geom.intersects(fw_geom)
+                        if near_endpoint and ang_diff <= 75.0 and (inter_len >= 4.0 or (r_len > 0 and (inter_len / r_len) >= 0.10)):
+                            has_evidence = True
+                            evidence_reason = "spatial_parallel_footway"
+                            break
+
+        # Criteria D: Crossing node presence across the corridor
+        if not has_evidence and relax_junction_alignment and cr_sindex is not None and crossings_utm is not None:
+            cr_cand_indices = [int(i) for i in cr_sindex.intersection(buf.bounds)]
+            if cr_cand_indices:
+                cr_cands = crossings_utm.iloc[cr_cand_indices]
+                if (cr_cands.intersects(buf)).any():
+                    has_evidence = True
+                    evidence_reason = "spatial_parallel_footway"
 
         if has_evidence:
             updated_status.append("yes")
@@ -231,23 +359,263 @@ def infer_road_sidewalk_presence(
     return result_gdf
 
 
-def ingest_pedestrian_network(
-    raw_network_path: Path,
+def classify_accessibility_evidence(
+    wheelchair_tag: str,
+    bicycle_tag: str,
+    cycleway_tag: str,
+    is_stairs: bool = False,
+    ramp_wheelchair: str = "unknown",
+    ramp_bicycle: str = "unknown",
+    kerb_tag: str = "unknown",
+    surface_tag: str = "unknown",
+    has_curb_ramp: bool = False,
+    is_flush_street: bool = False,
+    has_accessible_crossing: bool = False,
+) -> str:
+    """
+    Strictly distinguish verified wheelchair-accessible infrastructure from
+    bicycle/shared-path supporting evidence and unmapped unknowns.
+
+    Also incorporates inferred wheelchair accessibility for paved, flush, or
+    ramped corridors with 0 unramped stairs.
+
+    Returns one of:
+        - 'verified_wheelchair': Explicitly verified or inferred wheelchair access with curb cut/flush transition
+        - 'bicycle_shared_evidence': Bike lane, shared cycleway, or bicycle ramp (supporting evidence, NOT verified wheelchair)
+        - 'barrier_stairs': Un-ramped stairs blocking wheeled mobility
+        - 'inaccessible': Explicitly tagged wheelchair=no on non-stair way
+        - 'walkable_unverified': Walkable path/sidewalk with unknown wheelchair/bike status
+    """
+    if is_stairs:
+        if wheelchair_tag in ("yes", "designated") or ramp_wheelchair == "yes":
+            return "verified_wheelchair"
+        if ramp_bicycle == "yes":
+            return "bicycle_shared_evidence"
+        return "barrier_stairs"
+
+    if wheelchair_tag in ("yes", "designated"):
+        return "verified_wheelchair"
+    if wheelchair_tag == "no":
+        return "inaccessible"
+
+    # Bicycle infrastructure is strictly recorded as bicycle_shared_evidence
+    is_bike = bicycle_tag in ("yes", "designated") or cycleway_tag not in ("unknown", "no", "none", "")
+    if is_bike:
+        return "bicycle_shared_evidence"
+
+    # Inferred Wheelchair Tier: smooth paved surface with flush or ramped transition and 0 stairs
+    smooth_surface = str(surface_tag).lower() in ("asphalt", "concrete", "paving_stones", "paved")
+    has_ramp_or_flush = (
+        str(kerb_tag).lower() in ("flush", "lowered", "no")
+        or has_curb_ramp
+        or is_flush_street
+        or ramp_wheelchair == "yes"
+        or has_accessible_crossing
+    )
+    if smooth_surface and has_ramp_or_flush:
+        return "verified_wheelchair"
+
+    return "walkable_unverified"
+
+
+def propagate_node_accessibility_to_ways(
+    gdf_ways: gpd.GeoDataFrame,
+    gdf_crossings: gpd.GeoDataFrame,
+    gdf_barriers: Optional[gpd.GeoDataFrame] = None,
+    snap_dist_m: float = 8.0,
+) -> gpd.GeoDataFrame:
+    """
+    Spatially snap (EPSG:32647) point node attributes (kerb=lowered|flush, ramp=yes,
+    accessible crossings) onto parent footway, road, or network LineStrings so
+    ramped corridors aren't left unknown.
+    """
+    if gdf_ways.empty or (gdf_crossings.empty and (gdf_barriers is None or gdf_barriers.empty)):
+        return gdf_ways
+
+    utm_crs = "EPSG:32647"
+    ways_utm = gdf_ways.to_crs(utm_crs)
+
+    candidate_pts = []
+
+    # 1. Accessible Crossing Nodes
+    if not gdf_crossings.empty:
+        cr_pts = gdf_crossings[gdf_crossings.geometry.type == "Point"].copy()
+        if not cr_pts.empty:
+            cr_pts_utm = cr_pts.to_crs(utm_crs)
+            for _, r in cr_pts_utm.iterrows():
+                k = str(r.get("kerb", "unknown")).lower()
+                tact = str(r.get("tactile_paving", "unknown")).lower()
+                wc = str(r.get("wheelchair", "unknown")).lower()
+                sig = str(r.get("traffic_signals", "unknown")).lower()
+                cr_type = str(r.get("crossing_type", "unknown")).lower()
+
+                is_accessible_crossing = (
+                    k in ("lowered", "flush", "no")
+                    or tact == "yes"
+                    or wc in ("yes", "designated")
+                    or sig == "yes"
+                    or cr_type in ("traffic_signals", "pelican", "marked", "zebra")
+                )
+                if is_accessible_crossing or k in ("lowered", "flush", "no"):
+                    candidate_pts.append({
+                        "geometry": r.geometry,
+                        "kerb": k if k in ("lowered", "flush", "no") else None,
+                        "wheelchair": wc if wc in ("yes", "designated") else None,
+                        "has_curb_ramp": k in ("lowered", "flush", "no"),
+                        "has_accessible_crossing": is_accessible_crossing,
+                    })
+
+    # 2. Accessible Curb / Ramp Barrier Nodes
+    if gdf_barriers is not None and not gdf_barriers.empty:
+        br_pts = gdf_barriers[gdf_barriers.geometry.type == "Point"].copy()
+        if not br_pts.empty:
+            br_pts_utm = br_pts.to_crs(utm_crs)
+            for _, r in br_pts_utm.iterrows():
+                k = str(r.get("kerb", "unknown")).lower()
+                wc = str(r.get("wheelchair", "unknown")).lower()
+                role = str(r.get("node_role", "unknown")).lower()
+                ramp = str(r.get("ramp", "unknown")).lower()
+
+                if k in ("lowered", "flush", "no") or wc in ("yes", "designated") or role == "accessible_curb_or_gate" or ramp == "yes":
+                    candidate_pts.append({
+                        "geometry": r.geometry,
+                        "kerb": k if k in ("lowered", "flush", "no") else None,
+                        "wheelchair": wc if wc in ("yes", "designated") else None,
+                        "has_curb_ramp": k in ("lowered", "flush", "no") or ramp == "yes" or role == "accessible_curb_or_gate",
+                        "has_accessible_crossing": False,
+                    })
+
+    if not candidate_pts:
+        return gdf_ways
+
+    gdf_candidates = gpd.GeoDataFrame(candidate_pts, crs=utm_crs)
+    sindex_ways = ways_utm.sindex
+
+    pt_indices, way_indices = sindex_ways.query(
+        gdf_candidates.geometry.values, predicate="dwithin", distance=snap_dist_m
+    )
+
+    way_has_curb_ramp = set()
+    way_has_acc_crossing = set()
+    way_propagated_kerb: Dict[int, str] = {}
+    way_propagated_wc = set()
+
+    for w_i, p_i in zip(way_indices, pt_indices):
+        cand = gdf_candidates.iloc[p_i]
+        if cand["has_curb_ramp"]:
+            way_has_curb_ramp.add(w_i)
+        if cand["has_accessible_crossing"]:
+            way_has_acc_crossing.add(w_i)
+        if cand["kerb"] and w_i not in way_propagated_kerb:
+            way_propagated_kerb[w_i] = cand["kerb"]
+        if cand["wheelchair"] == "yes":
+            way_propagated_wc.add(w_i)
+
+    out = gdf_ways.copy()
+    if "has_curb_ramp" not in out.columns:
+        out["has_curb_ramp"] = False
+    if "has_accessible_crossing" not in out.columns:
+        out["has_accessible_crossing"] = False
+
+    for w_i in way_has_curb_ramp:
+        out.iloc[w_i, out.columns.get_loc("has_curb_ramp")] = True
+    for w_i in way_has_acc_crossing:
+        out.iloc[w_i, out.columns.get_loc("has_accessible_crossing")] = True
+    for w_i, k_val in way_propagated_kerb.items():
+        if "kerb" in out.columns and str(out.iloc[w_i]["kerb"]).lower() in ("unknown", "", "none"):
+            out.iloc[w_i, out.columns.get_loc("kerb")] = k_val
+    for w_i in way_propagated_wc:
+        if "wheelchair" in out.columns and str(out.iloc[w_i]["wheelchair"]).lower() in ("unknown", "", "none"):
+            out.iloc[w_i, out.columns.get_loc("wheelchair")] = "yes"
+
+    # Upgrade walkable_unverified segments when paved and ramped/flush
+    if "accessibility_evidence_class" in out.columns:
+        if "wheelchair_evidence_source" not in out.columns:
+            out["wheelchair_evidence_source"] = "osm_explicit"
+
+        for idx in range(len(out)):
+            curr_class = out.iloc[idx]["accessibility_evidence_class"]
+            if curr_class != "walkable_unverified":
+                continue
+
+            target_type = str(out.iloc[idx].get("target_type", out.iloc[idx].get("network_type", "")))
+            surface = str(out.iloc[idx].get("surface", "unknown")).lower()
+            smooth = surface in ("asphalt", "concrete", "paving_stones", "paved")
+            wc = str(out.iloc[idx].get("wheelchair", "unknown")).lower()
+            bike = str(out.iloc[idx].get("bicycle", "unknown")).lower()
+            cway = str(out.iloc[idx].get("cycleway", "unknown")).lower()
+
+            is_bike = bike in ("yes", "designated") or cway not in ("unknown", "no", "none", "") or target_type == "cycleway"
+            if is_bike:
+                continue
+
+            has_ramp = (
+                out.iloc[idx]["has_curb_ramp"]
+                or target_type in ("pedestrian_mall", "living_street")
+                or str(out.iloc[idx].get("kerb", "unknown")).lower() in ("lowered", "flush", "no")
+                or str(out.iloc[idx].get("ramp", "unknown")).lower() == "yes"
+                or out.iloc[idx]["has_accessible_crossing"]
+            )
+
+            if smooth and has_ramp and target_type != "stairs" and wc != "no":
+                out.iloc[idx, out.columns.get_loc("accessibility_evidence_class")] = "verified_wheelchair"
+                out.iloc[idx, out.columns.get_loc("wheelchair_evidence_source")] = "node_curb_propagation"
+
+    return out
+
+
+def extract_barriers_and_curbs(elements: List[Dict[str, Any]]) -> gpd.GeoDataFrame:
+    """Extract physical barrier nodes, curb transition nodes, and tactile paving points."""
+    records = []
+    for elem in elements:
+        if elem.get("type") != "node" or "lat" not in elem or "lon" not in elem:
+            continue
+        tags = elem.get("tags", {})
+        if not tags:
+            continue
+        # Skip crossings already captured in crossing layer unless they also have barrier/kerb tags
+        has_barrier = "barrier" in tags
+        has_kerb = "kerb" in tags
+        has_tactile = "tactile_paving" in tags
+        if not (has_barrier or has_kerb or has_tactile):
+            continue
+
+        barrier_type = tags.get("barrier", "none")
+        kerb_type = tags.get("kerb", "unknown")
+        tactile = tags.get("tactile_paving", "unknown")
+        wheelchair = tags.get("wheelchair", "unknown")
+        bicycle = tags.get("bicycle", "unknown")
+
+        if kerb_type in ("flush", "lowered") or wheelchair in ("yes", "designated"):
+            node_role = "accessible_curb_or_gate"
+        elif barrier_type in ("block", "bollard", "chain", "turnstile", "stile", "Jersey_barrier", "lift_gate", "swing_gate") or kerb_type == "raised":
+            node_role = "physical_obstacle"
+        elif barrier_type in ("gate", "entrance", "kerb"):
+            node_role = "controlled_transition"
+        else:
+            node_role = "transition_node"
+
+        records.append({
+            "feature_id": f"osm_node_{elem['id']}",
+            "osm_type": "node",
+            "osm_id": elem["id"],
+            "node_role": node_role,
+            "barrier_type": barrier_type,
+            "kerb": kerb_type,
+            "tactile_paving": tactile,
+            "wheelchair": wheelchair,
+            "bicycle": bicycle,
+            "source": "OpenStreetMap",
+            "geometry": Point(elem["lon"], elem["lat"]),
+        })
+
+    return gpd.GeoDataFrame(records, crs="EPSG:4326") if records else gpd.GeoDataFrame()
+
+
+def ingest_pedestrian_network_elements(
+    elements: List[Dict[str, Any]],
 ) -> Tuple[gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame]:
-    """
-    Ingest raw OSM elements and partition into standardized accessibility layers:
-    1. Footways & Sidewalks (LineString)
-    2. Crossings (Points & Lines)
-    3. Stairs / Steps (LineString)
-    4. Roads with Sidewalk Attributes (LineString)
-    5. Combined Walkable Pedestrian Network (LineString)
-    """
-    with open(raw_network_path, "r", encoding="utf-8") as f:
-        content = json.load(f)
-
-    elements = content.get("data", {}).get("elements", [])
-    logger.info("Ingesting %d raw OSM elements from %s", len(elements), raw_network_path)
-
+    """Ingest a list of raw OSM element dicts into the 5 standardized layers."""
     footway_records = []
     crossing_records = []
     stair_records = []
@@ -280,6 +648,14 @@ def ingest_pedestrian_network(
         lit = tags.get("lit", "unknown")
         width_m = parse_numeric(tags.get("width"))
         width_status = "measured" if width_m is not None else "unknown"
+        bicycle_tag = tags.get("bicycle", "designated" if highway == "cycleway" else "unknown")
+        cycleway_tag = (
+            tags.get("cycleway")
+            or tags.get("cycleway:both")
+            or tags.get("cycleway:left")
+            or tags.get("cycleway:right")
+            or ("dedicated_cycleway" if highway == "cycleway" else "unknown")
+        )
 
         # ------------------------------------------------------------------
         # Category A: Pedestrian Crossings (Points or Lines)
@@ -295,6 +671,13 @@ def ingest_pedestrian_network(
             traffic_signals = "yes" if crossing_val in ("traffic_signals", "pelican") or tags.get("crossing:signals") == "yes" else (
                 "no" if crossing_val in ("marked", "zebra", "uncontrolled") else "unknown"
             )
+            kerb_val = tags.get("kerb", "unknown")
+            wheelchair_val = tags.get("wheelchair", "unknown")
+            ev_class = classify_accessibility_evidence(
+                wheelchair_tag="yes" if kerb_val in ("flush", "lowered") else wheelchair_val,
+                bicycle_tag=bicycle_tag,
+                cycleway_tag=cycleway_tag,
+            )
             crossing_records.append({
                 "feature_id": f"osm_{elem_type}_{elem_id}",
                 "osm_type": elem_type,
@@ -305,7 +688,10 @@ def ingest_pedestrian_network(
                 "crossing_type": crossing_val if crossing_val else "unknown",
                 "traffic_signals": traffic_signals,
                 "tactile_paving": tags.get("tactile_paving", "unknown"),
-                "kerb": tags.get("kerb", "unknown"),
+                "kerb": kerb_val,
+                "wheelchair": wheelchair_val,
+                "bicycle": bicycle_tag,
+                "accessibility_evidence_class": ev_class,
                 "lit": lit,
                 "source": "OpenStreetMap",
                 "geometry": geom,
@@ -315,6 +701,8 @@ def ingest_pedestrian_network(
                     "feature_id": f"osm_{elem_type}_{elem_id}",
                     "network_type": "crossing",
                     "accessible_status": "walkable",
+                    "accessibility_evidence_class": ev_class,
+                    "bicycle": bicycle_tag,
                     "width_m": width_m,
                     "surface": surface,
                     "geometry": geom,
@@ -328,7 +716,17 @@ def ingest_pedestrian_network(
             step_count = parse_numeric(tags.get("step_count"))
             handrail = tags.get("handrail", "unknown")
             ramp = tags.get("ramp", tags.get("ramp:wheelchair", "unknown"))
+            ramp_wheelchair = tags.get("ramp:wheelchair", "yes" if ramp == "yes" else "unknown")
+            ramp_bicycle = tags.get("ramp:bicycle", "unknown")
             wheelchair = tags.get("wheelchair", "no")  # steps default to no wheelchair access unless ramped
+            ev_class = classify_accessibility_evidence(
+                wheelchair_tag=wheelchair,
+                bicycle_tag=bicycle_tag,
+                cycleway_tag=cycleway_tag,
+                is_stairs=True,
+                ramp_wheelchair=ramp_wheelchair,
+                ramp_bicycle=ramp_bicycle,
+            )
             stair_records.append({
                 "feature_id": f"osm_{elem_type}_{elem_id}",
                 "osm_type": elem_type,
@@ -339,7 +737,11 @@ def ingest_pedestrian_network(
                 "step_count": int(step_count) if step_count is not None else "unknown",
                 "handrail": handrail,
                 "ramp": ramp,
+                "ramp_wheelchair": ramp_wheelchair,
+                "ramp_bicycle": ramp_bicycle,
                 "wheelchair": wheelchair,
+                "bicycle": bicycle_tag,
+                "accessibility_evidence_class": ev_class,
                 "incline": tags.get("incline", "unknown"),
                 "lit": lit,
                 "surface": surface,
@@ -352,6 +754,8 @@ def ingest_pedestrian_network(
                 "feature_id": f"osm_{elem_type}_{elem_id}",
                 "network_type": "stairs",
                 "accessible_status": "barrier_stairs",
+                "accessibility_evidence_class": ev_class,
+                "bicycle": bicycle_tag,
                 "width_m": width_m,
                 "surface": surface,
                 "geometry": geom,
@@ -359,17 +763,27 @@ def ingest_pedestrian_network(
             continue
 
         # ------------------------------------------------------------------
-        # Category C: Dedicated Footways & Sidewalks
+        # Category C: Dedicated Footways, Sidewalks & Shared Cycleways
         # ------------------------------------------------------------------
-        if highway in ("footway", "pedestrian", "path", "living_street"):
+        if highway in ("footway", "pedestrian", "path", "living_street", "cycleway"):
             is_sidewalk = (footway_subtag == "sidewalk") or ("sidewalk" in tags)
             sub_type = "sidewalk" if is_sidewalk else (
-                "pedestrian_mall" if highway == "pedestrian" else (
-                    "park_path" if highway == "path" else "footway"
+                "cycleway" if highway == "cycleway" else (
+                    "pedestrian_mall" if highway == "pedestrian" else (
+                        "park_path" if highway == "path" else "footway"
+                    )
                 )
             )
             tactile_paving = tags.get("tactile_paving", "unknown")
             wheelchair = tags.get("wheelchair", "unknown")
+            is_flush = sub_type in ("pedestrian_mall", "living_street")
+            ev_class = classify_accessibility_evidence(
+                wheelchair_tag=wheelchair,
+                bicycle_tag=bicycle_tag,
+                cycleway_tag=cycleway_tag,
+                surface_tag=surface,
+                is_flush_street=is_flush,
+            )
             footway_records.append({
                 "feature_id": f"osm_{elem_type}_{elem_id}",
                 "osm_type": elem_type,
@@ -383,6 +797,9 @@ def ingest_pedestrian_network(
                 "width_status": width_status,
                 "tactile_paving": tactile_paving,
                 "wheelchair": wheelchair,
+                "bicycle": bicycle_tag,
+                "cycleway": cycleway_tag,
+                "accessibility_evidence_class": ev_class,
                 "lit": lit,
                 "incline": tags.get("incline", "unknown"),
                 "layer": tags.get("layer", "0"),
@@ -394,6 +811,8 @@ def ingest_pedestrian_network(
                 "feature_id": f"osm_{elem_type}_{elem_id}",
                 "network_type": sub_type,
                 "accessible_status": "walkable",
+                "accessibility_evidence_class": ev_class,
+                "bicycle": bicycle_tag,
                 "width_m": width_m,
                 "surface": surface,
                 "geometry": geom,
@@ -401,15 +820,19 @@ def ingest_pedestrian_network(
             continue
 
         # ------------------------------------------------------------------
-        # Category D: Vehicular Roads (with Sidewalk Existence Inference)
+        # Category D: Vehicular Roads & Shared Streets (with Sidewalk Attributes)
         # ------------------------------------------------------------------
-        if highway in ("primary", "secondary", "tertiary", "residential", "service", "unclassified"):
+        if highway in ("primary", "secondary", "tertiary", "residential", "service", "unclassified", "living_street", "pedestrian"):
+            is_shared_flush = highway in ("living_street", "pedestrian")
             sidewalk_tag = tags.get("sidewalk")
             sidewalk_both = tags.get("sidewalk:both")
             sidewalk_left = tags.get("sidewalk:left")
             sidewalk_right = tags.get("sidewalk:right")
 
-            if sidewalk_tag in ("both", "yes", "separate") or sidewalk_both in ("yes", "separate"):
+            if is_shared_flush:
+                sidewalk_exists = "yes"
+                sidewalk_sides = "both"
+            elif sidewalk_tag in ("both", "yes", "separate") or sidewalk_both in ("yes", "separate"):
                 sidewalk_exists = "yes"
                 sidewalk_sides = "both"
             elif sidewalk_tag in ("left",) or sidewalk_left in ("yes", "separate"):
@@ -438,6 +861,8 @@ def ingest_pedestrian_network(
                 "name_en": name_en,
                 "sidewalk_exists": sidewalk_exists,
                 "sidewalk_sides": sidewalk_sides,
+                "cycleway": cycleway_tag,
+                "bicycle": bicycle_tag,
                 "surface": surface,
                 "lanes": int(lanes) if lanes is not None else "unknown",
                 "maxspeed_kmh": int(maxspeed) if maxspeed is not None else "unknown",
@@ -456,7 +881,14 @@ def ingest_pedestrian_network(
 
     if not gdf_roads.empty and not gdf_footways.empty:
         logger.info("Applying spatial supporting evidence from dedicated footways to road sidewalk detection...")
-        gdf_roads = infer_road_sidewalk_presence(gdf_roads, gdf_footways)
+        gdf_roads = infer_road_sidewalk_presence(gdf_roads, gdf_footways, gdf_crossings=gdf_crossings)
+
+    # Node-to-edge attribute propagation for crossings
+    if not gdf_crossings.empty:
+        logger.info("Propagating accessible curb cuts and crossings to footways, roads, and combined network...")
+        gdf_footways = propagate_node_accessibility_to_ways(gdf_footways, gdf_crossings)
+        gdf_roads = propagate_node_accessibility_to_ways(gdf_roads, gdf_crossings)
+        gdf_combined = propagate_node_accessibility_to_ways(gdf_combined, gdf_crossings)
 
     logger.info("Parsed Footways: %d features", len(gdf_footways))
     logger.info("Parsed Crossings: %d features", len(gdf_crossings))
@@ -465,6 +897,25 @@ def ingest_pedestrian_network(
     logger.info("Parsed Combined Pedestrian Network: %d features", len(gdf_combined))
 
     return gdf_footways, gdf_crossings, gdf_stairs, gdf_roads, gdf_combined
+
+
+def ingest_pedestrian_network(
+    raw_network_path: Path,
+) -> Tuple[gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame, gpd.GeoDataFrame]:
+    """
+    Ingest raw OSM elements from a JSON file and partition into standardized accessibility layers:
+    1. Footways & Sidewalks (LineString)
+    2. Crossings (Points & Lines)
+    3. Stairs / Steps (LineString)
+    4. Roads with Sidewalk Attributes (LineString)
+    5. Combined Walkable Pedestrian Network (LineString)
+    """
+    with open(raw_network_path, "r", encoding="utf-8") as f:
+        content = json.load(f)
+
+    elements = content.get("data", {}).get("elements", [])
+    logger.info("Ingesting %d raw OSM elements from %s", len(elements), raw_network_path)
+    return ingest_pedestrian_network_elements(elements)
 
 
 def export_geojson(gdf: gpd.GeoDataFrame, output_path: Path) -> Path:
@@ -518,6 +969,74 @@ def process_lumphini_osm(
         "footways": footways_path,
         "crossings": crossings_path,
         "stairs": stairs_path,
+        "roads": roads_path,
+        "combined_network": combined_path,
+    }
+
+
+def process_bangkok_osm(
+    raw_bangkok_dir: Path = Path("data/raw/osm/bangkok"),
+    processed_bangkok_dir: Path = Path("data/processed/osm/bangkok"),
+) -> Dict[str, Path]:
+    """
+    Run full ingestion pipeline for all 50 Bangkok districts and citywide
+    pedestrian, cycleway, crossing, stair, barrier, and road layers.
+    """
+    processed_bangkok_dir.mkdir(parents=True, exist_ok=True)
+    districts_raw = raw_bangkok_dir / "bangkok_districts_raw.json"
+    if not districts_raw.exists():
+        raise FileNotFoundError(
+            f"Raw Bangkok district file missing at {districts_raw}. Run download_bangkok_osm() first."
+        )
+
+    # 1. Parse all 50 Bangkok administrative districts
+    gdf_districts = parse_bangkok_districts(districts_raw)
+    districts_path = export_geojson(gdf_districts, processed_bangkok_dir / "bangkok_districts.geojson")
+
+    # 2. Merge deduplicated elements across citywide partitions
+    partition_files = [
+        raw_bangkok_dir / "bangkok_pedestrian_ways_raw.json",
+        raw_bangkok_dir / "bangkok_crossings_barriers_raw.json",
+        raw_bangkok_dir / "bangkok_roads_sidewalk_raw.json",
+    ]
+    seen_ids = set()
+    merged_elements: List[Dict[str, Any]] = []
+    for pfile in partition_files:
+        if not pfile.exists():
+            logger.warning("Partition file %s not found, skipping.", pfile)
+            continue
+        with open(pfile, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+        for el in payload.get("data", {}).get("elements", []):
+            key = (el.get("type"), el.get("id"))
+            if key not in seen_ids:
+                seen_ids.add(key)
+                merged_elements.append(el)
+
+    logger.info("Merged %d unique Bangkok-wide OSM elements across partitions", len(merged_elements))
+
+    gdf_footways, gdf_crossings, gdf_stairs, gdf_roads, gdf_combined = ingest_pedestrian_network_elements(merged_elements)
+    gdf_barriers = extract_barriers_and_curbs(merged_elements)
+
+    if not gdf_barriers.empty:
+        logger.info("Propagating barrier curb cuts and accessible nodes to Bangkok layers...")
+        gdf_footways = propagate_node_accessibility_to_ways(gdf_footways, gdf_crossings, gdf_barriers)
+        gdf_roads = propagate_node_accessibility_to_ways(gdf_roads, gdf_crossings, gdf_barriers)
+        gdf_combined = propagate_node_accessibility_to_ways(gdf_combined, gdf_crossings, gdf_barriers)
+
+    footways_path = export_geojson(gdf_footways, processed_bangkok_dir / "bangkok_footways.geojson")
+    crossings_path = export_geojson(gdf_crossings, processed_bangkok_dir / "bangkok_crossings.geojson")
+    stairs_path = export_geojson(gdf_stairs, processed_bangkok_dir / "bangkok_stairs.geojson")
+    barriers_path = export_geojson(gdf_barriers, processed_bangkok_dir / "bangkok_barriers.geojson")
+    roads_path = export_geojson(gdf_roads, processed_bangkok_dir / "bangkok_roads_sidewalk_attributes.geojson")
+    combined_path = export_geojson(gdf_combined, processed_bangkok_dir / "bangkok_pedestrian_network_combined.geojson")
+
+    return {
+        "districts": districts_path,
+        "footways": footways_path,
+        "crossings": crossings_path,
+        "stairs": stairs_path,
+        "barriers": barriers_path,
         "roads": roads_path,
         "combined_network": combined_path,
     }
