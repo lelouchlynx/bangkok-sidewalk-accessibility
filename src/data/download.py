@@ -115,24 +115,26 @@ out geom;
 
 def build_pedestrian_network_query(relation_id: int = 3320984) -> str:
     """
-    Construct Overpass query for pedestrian infrastructure within Lumphini.
+    Construct Overpass query for pedestrian and shared bicycle infrastructure within Lumphini.
 
     Captures:
-    1. Footways, sidewalks, pedestrian plazas, living streets, paths
-    2. Stairs / steps (critical barrier target)
+    1. Footways, sidewalks, pedestrian plazas, living streets, paths, cycleways
+    2. Stairs / steps (critical barrier target, including bicycle/wheelchair ramps)
     3. Crossings (points and lines)
-    4. Kerb nodes / transitions
+    4. Kerb nodes / transitions / barriers
     5. Road segments (primary, secondary, tertiary, residential, service)
-       with sidewalk / lane / maxspeed attributes
+       with sidewalk / cycleway / lane / maxspeed attributes
     """
     return f"""[out:json][timeout:120];
 rel({relation_id});
 map_to_area -> .lumphini;
 (
-  // Dedicated pedestrian network
+  // Dedicated pedestrian & shared bikeable network
   way["highway"="footway"](area.lumphini);
   way["highway"="pedestrian"](area.lumphini);
   way["highway"="path"](area.lumphini);
+  way["highway"="cycleway"](area.lumphini);
+  way["cycleway"](area.lumphini);
   way["highway"="steps"](area.lumphini);
   way["highway"="living_street"](area.lumphini);
   
@@ -153,6 +155,70 @@ map_to_area -> .lumphini;
   way["highway"="residential"](area.lumphini);
   way["highway"="service"](area.lumphini);
   way["highway"="unclassified"](area.lumphini);
+);
+out geom;
+"""
+
+
+def build_bangkok_districts_query(bangkok_relation_id: int = 92277) -> str:
+    """Construct Overpass query for all 50 Bangkok administrative districts (admin_level=6)."""
+    return f"""[out:json][timeout:180];
+rel({bangkok_relation_id});
+map_to_area -> .bkk;
+rel(area.bkk)["admin_level"="6"]["boundary"="administrative"];
+out geom;
+"""
+
+
+def build_bangkok_pedestrian_ways_query(bangkok_relation_id: int = 92277) -> str:
+    """Construct Overpass query for dedicated pedestrian ways, steps, and cycleways across all 50 Bangkok districts."""
+    return f"""[out:json][timeout:180];
+rel({bangkok_relation_id});
+map_to_area -> .bkk;
+(
+  way["highway"="footway"](area.bkk);
+  way["highway"="pedestrian"](area.bkk);
+  way["highway"="path"](area.bkk);
+  way["highway"="cycleway"](area.bkk);
+  way["cycleway"](area.bkk);
+  way["highway"="steps"](area.bkk);
+  way["highway"="living_street"](area.bkk);
+);
+out geom;
+"""
+
+
+def build_bangkok_crossings_barriers_query(bangkok_relation_id: int = 92277) -> str:
+    """Construct Overpass query for crossings, curb ramps, tactile paving, and barriers across all 50 Bangkok districts."""
+    return f"""[out:json][timeout:180];
+rel({bangkok_relation_id});
+map_to_area -> .bkk;
+(
+  node["highway"="crossing"](area.bkk);
+  node["crossing"](area.bkk);
+  way["footway"="crossing"](area.bkk);
+  node["kerb"](area.bkk);
+  node["tactile_paving"](area.bkk);
+  node["barrier"](area.bkk);
+);
+out geom;
+"""
+
+
+def build_bangkok_roads_query(bangkok_relation_id: int = 92277) -> str:
+    """Construct Overpass query for Bangkok arterial/collector road network and sidewalk/cycleway-tagged streets."""
+    return f"""[out:json][timeout:180];
+rel({bangkok_relation_id});
+map_to_area -> .bkk;
+(
+  way["highway"="primary"](area.bkk);
+  way["highway"="secondary"](area.bkk);
+  way["highway"="tertiary"](area.bkk);
+  way["highway"~"^(residential|service|unclassified)$"]["sidewalk"](area.bkk);
+  way["highway"~"^(residential|service|unclassified)$"]["sidewalk:both"](area.bkk);
+  way["highway"~"^(residential|service|unclassified)$"]["sidewalk:left"](area.bkk);
+  way["highway"~"^(residential|service|unclassified)$"]["sidewalk:right"](area.bkk);
+  way["highway"~"^(residential|service|unclassified)$"]["cycleway"](area.bkk);
 );
 out geom;
 """
@@ -238,6 +304,80 @@ def download_lumphini_osm(
         "boundary_raw": boundary_file,
         "network_raw": network_file,
     }
+
+
+def download_bangkok_osm(
+    config_path: Path = DEFAULT_CONFIG_PATH,
+    resume: bool = True,
+) -> Dict[str, Path]:
+    """
+    Execute resumable, partitioned Overpass download pipeline for all 50 Bangkok
+    districts and citywide pedestrian, cycleway, crossing, stair, barrier, and road layers.
+    """
+    if config_path.exists():
+        with open(config_path, "r", encoding="utf-8") as f:
+            config = yaml.safe_load(f)
+    else:
+        config = {}
+
+    overpass_cfg = config.get("overpass", {})
+    client = OverpassClient(
+        endpoints=overpass_cfg.get("endpoints", DEFAULT_ENDPOINTS),
+        user_agent=overpass_cfg.get("user_agent", DEFAULT_USER_AGENT),
+        timeout=overpass_cfg.get("timeout", 180),
+        max_retries=overpass_cfg.get("max_retries", 3),
+        retry_backoff_seconds=overpass_cfg.get("retry_backoff_seconds", 5),
+    )
+
+    bkk_rel_id = config.get("bangkok_citywide", {}).get("osm_relation_id", 92277)
+    raw_bkk_dir = Path(config.get("paths", {}).get("raw_bangkok_dir", "data/raw/osm/bangkok"))
+    raw_bkk_dir.mkdir(parents=True, exist_ok=True)
+
+    partitions = [
+        (
+            "districts_raw",
+            raw_bkk_dir / "bangkok_districts_raw.json",
+            build_bangkok_districts_query(bkk_rel_id),
+            "All 50 Bangkok administrative districts (Khet, admin_level=6) boundary relations",
+        ),
+        (
+            "pedestrian_ways_raw",
+            raw_bkk_dir / "bangkok_pedestrian_ways_raw.json",
+            build_bangkok_pedestrian_ways_query(bkk_rel_id),
+            "Bangkok-wide footways, pedestrian plazas, paths, cycleways, steps, and living streets",
+        ),
+        (
+            "crossings_barriers_raw",
+            raw_bkk_dir / "bangkok_crossings_barriers_raw.json",
+            build_bangkok_crossings_barriers_query(bkk_rel_id),
+            "Bangkok-wide pedestrian crossings, curb nodes, tactile paving, and physical barriers",
+        ),
+        (
+            "roads_raw",
+            raw_bkk_dir / "bangkok_roads_sidewalk_raw.json",
+            build_bangkok_roads_query(bkk_rel_id),
+            "Bangkok-wide arterial/collector roads and sidewalk/cycleway-tagged streets",
+        ),
+    ]
+
+    outputs: Dict[str, Path] = {}
+    for key, out_path, query_str, desc in partitions:
+        if resume and out_path.exists() and out_path.stat().st_size > 1024:
+            logger.info("Resuming: Skipping existing raw partition %s (%d bytes)", out_path, out_path.stat().st_size)
+            outputs[key] = out_path
+            continue
+
+        logger.info("Downloading Bangkok partition '%s'...", key)
+        raw_data = client.query(query_str)
+        save_raw_osm(
+            raw_data=raw_data,
+            query_str=query_str,
+            output_path=out_path,
+            description=desc,
+        )
+        outputs[key] = out_path
+
+    return outputs
 
 
 if __name__ == "__main__":

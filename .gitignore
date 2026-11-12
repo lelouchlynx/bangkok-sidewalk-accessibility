@@ -33,3 +33,6 @@ models/*.h5
 
 # Logs
 *.log
+
+# Temporary guide
+newstateguide.md

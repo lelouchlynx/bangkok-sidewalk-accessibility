@@ -1,10 +1,10 @@
 # Bangkok Sidewalk Accessibility Intelligence
-# Configuration for Phase 2 MVP - Lumphini Pilot Area
+# Configuration for Lumphini Pilot & Full 50-District Bangkok System
 
 project:
   name: "Bangkok Sidewalk Accessibility Intelligence"
-  version: "0.2.0-phase2-mvp"
-  study_area: "Lumphini, Pathum Wan, Bangkok, Thailand"
+  version: "1.0.0"
+  study_area: "Bangkok Metropolitan Administration (50 Districts) & Lumphini Pilot"
 
 pilot_area:
   name: "Khwaeng Lumphini"
@@ -25,13 +25,27 @@ pilot_area:
     north: 13.7510
     east: 100.5550
 
+bangkok_citywide:
+  name: "Bangkok Metropolitan Administration (Krung Thep Maha Nakhon)"
+  iso3166_2: "TH-10"
+  osm_relation_id: 92277
+  district_admin_level: 6
+  expected_districts: 50
+  crs_wgs84: "EPSG:4326"
+  crs_utm: "EPSG:32647"
+  bbox:
+    south: 13.4900
+    west: 100.3200
+    north: 13.9600
+    east: 100.9400
+
 overpass:
   endpoints:
     - "https://overpass-api.de/api/interpreter"
     - "https://overpass.kumi.systems/api/interpreter"
     - "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
-  timeout: 120
-  user_agent: "BangkokSidewalkAccessibility/0.2 (academic research project; contact: finn23982@gmail.com)"
+  timeout: 180
+  user_agent: "BangkokSidewalkAccessibility/1.0 (academic research project; contact: finn23982@gmail.com)"
   max_retries: 3
   retry_backoff_seconds: 5
 
@@ -42,6 +56,8 @@ targets:
   - stairs
   - pedestrian_crossings
   - sidewalk_width
+  - bicycle_shared_evidence
+  - ramps_and_curbs
 
 accessibility_standards:
   national_law: "Ministerial Regulation B.E. 2548 & B.E. 2564 (MSDHS Thailand)"
@@ -50,10 +66,19 @@ accessibility_standards:
   max_ramp_slope_ratio: "1:12"
   curb_profile_height_cm: 10.0
 
+scoring_weights:
+  sidewalk_and_footway_coverage: 0.30
+  network_continuity: 0.25
+  crossing_safety_and_curbs: 0.20
+  barrier_free_ratio: 0.15
+  bicycle_and_shared_path_support: 0.10
+
 paths:
   raw_osm_dir: "data/raw/osm"
+  raw_bangkok_dir: "data/raw/osm/bangkok"
   raw_mapillary_dir: "data/raw/mapillary"
   raw_traffy_dir: "data/raw/traffy"
   processed_osm_dir: "data/processed/osm"
+  processed_bangkok_dir: "data/processed/osm/bangkok"
   reports_dir: "reports"
   figures_dir: "reports/figures"
