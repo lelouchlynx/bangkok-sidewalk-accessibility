@@ -3,433 +3,634 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bangkok Sidewalk Accessibility Intelligence — 50-District Platform</title>
+  <title>Bangkok Sidewalk Accessibility — 50-District Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg: #0b1120;
-      --panel: #111827;
-      --panel-card: #1e293b;
-      --panel-hover: #26354d;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --cyan: #06b6d4;
-      --emerald: #10b981;
-      --purple: #a855f7;
-      --amber: #f59e0b;
-      --danger: #ef4444;
-      --border: #334155;
+      --bg-deep: #0f0f10;
+      --bg: #141415;
+      --surface: #19191b;
+      --surface-raised: #232325;
+      --hairline: rgba(237, 237, 237, 0.08);
+      --hairline-strong: rgba(237, 237, 237, 0.16);
+      --text: #ededed;
+      --text-secondary: #a1a1a6;
+      --muted: #85858b;
+      --accent: #2dd4bf;
+      --accent-ink: #0f0f10;
+      --grade-a: #34d399;
+      --grade-b: #2dd4bf;
+      --grade-c: #eab308;
+      --grade-d: #f97316;
+      --danger: #e5484d;
+      --bike: #8b5cf6;
+      --font-sans: "IBM Plex Sans", "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.45;
       background: var(--bg);
       color: var(--text);
       display: flex;
       flex-direction: column;
       height: 100vh;
       overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
     header {
-      background: #020617;
-      border-bottom: 1px solid var(--border);
-      padding: 10px 18px;
+      background: var(--bg-deep);
+      border-bottom: 1px solid var(--hairline);
+      padding: 0 20px;
+      height: 56px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 24px;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
       gap: 12px;
-      flex-shrink: 0;
+      min-width: 0;
     }
-    .brand h1 { font-size: 16.5px; font-weight: 700; color: #fff; letter-spacing: -0.3px; }
-    .brand p { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-    .kpi-strip { display: flex; gap: 10px; flex-wrap: nowrap; overflow-x: auto; }
-    .kpi {
-      background: var(--panel-card);
-      border: 1px solid var(--border);
+    .brand-mark {
+      width: 28px;
+      height: 28px;
       border-radius: 8px;
-      padding: 5px 11px;
-      min-width: 112px;
+      background: var(--surface);
+      border: 1px solid var(--hairline-strong);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
       flex-shrink: 0;
     }
-    .kpi-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.3px; color: var(--muted); }
-    .kpi-val { font-size: 15px; font-weight: 700; color: var(--accent); margin-top: 1px; }
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .brand p {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kpi-strip {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .kpi {
+      padding: 0 16px;
+      border-left: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .kpi:first-child { border-left: none; padding-left: 0; }
+    .kpi:last-child { padding-right: 0; }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+    .kpi-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.2;
+    }
+    .kpi-val.is-accent { color: var(--accent); }
     .workspace {
       display: grid;
-      grid-template-columns: 350px 1fr 380px;
+      grid-template-columns: 296px 1fr 336px;
       flex: 1;
       min-height: 0;
       overflow: hidden;
     }
     .sidebar-left, .sidebar-right {
-      background: var(--panel);
-      border-right: 1px solid var(--border);
+      background: var(--bg-deep);
+      border-right: 1px solid var(--hairline);
       display: flex;
       flex-direction: column;
       min-height: 0;
       overflow-y: auto;
       padding: 12px;
-      gap: 11px;
+      gap: 12px;
     }
     .sidebar-right {
       border-right: none;
-      border-left: 1px solid var(--border);
+      border-left: 1px solid var(--hairline);
     }
     .card {
-      background: var(--panel-card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 11px 12px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 16px;
       flex-shrink: 0;
     }
     .card-flex {
       display: flex;
       flex-direction: column;
       flex: 1;
-      min-height: 220px;
+      min-height: 240px;
       overflow: hidden;
     }
     .card h2 {
-      font-size: 12.5px;
-      font-weight: 700;
-      color: #f1f5f9;
-      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      margin-bottom: 12px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
-    .controls { display: flex; gap: 6px; margin-bottom: 7px; }
+    .controls { display: flex; gap: 8px; margin-bottom: 8px; }
     input[type="text"], select {
-      background: #0f172a;
+      background: var(--bg-deep);
       color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 9px;
+      border: 1px solid var(--hairline-strong);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-family: var(--font-sans);
       font-size: 12px;
+      height: 34px;
       width: 100%;
-      outline: none;
+      transition: border-color 140ms var(--ease);
     }
+    input[type="text"]::placeholder { color: var(--muted); }
     input[type="text"]:focus, select:focus {
       border-color: var(--accent);
+      outline: none;
     }
     .quick-chips {
       display: flex;
-      gap: 5px;
+      gap: 4px;
       flex-wrap: wrap;
-      margin-bottom: 8px;
+      margin-bottom: 12px;
     }
     .chip {
-      font-size: 10.5px;
-      background: #0f172a;
-      color: #cbd5e1;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 2px 8px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 400;
+      background: var(--bg-deep);
+      color: var(--text-secondary);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 4px 8px;
       cursor: pointer;
-      transition: all 0.15s;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
     }
     .chip:hover {
-      border-color: var(--accent);
-      color: #fff;
-      background: #1e3a5f;
+      border-color: var(--hairline-strong);
+      color: var(--text);
+      background: var(--surface-raised);
     }
     .district-list {
       flex: 1;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      padding-right: 3px;
+      gap: 4px;
+      padding-right: 4px;
     }
     .district-item {
-      background: #0f172a;
-      border: 1px solid rgba(255,255,255,0.05);
-      border-radius: 7px;
-      padding: 7px 10px;
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 8px 12px;
       cursor: pointer;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      transition: all 0.12s;
+      gap: 8px;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
-    .district-item:hover, .district-item.active {
-      border-color: var(--accent);
-      background: #172554;
+    .district-item:hover {
+      border-color: var(--hairline-strong);
+      background: var(--surface-raised);
     }
-    .d-title { font-size: 12px; font-weight: 600; color: #f8fafc; }
-    .d-sub { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+    .district-item.active {
+      border-color: var(--hairline-strong);
+      background: var(--surface-raised);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    }
+    .d-main {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      min-width: 0;
+    }
+    .d-rank {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--muted);
+      width: 24px;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+    .d-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      line-height: 1.3;
+    }
+    .d-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
     .d-match {
       display: inline-block;
-      margin-top: 3px;
-      font-size: 10px;
-      color: #38bdf8;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      padding: 1px 6px;
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--accent);
+      background: rgba(45, 212, 191, 0.08);
+      border: 1px solid rgba(45, 212, 191, 0.24);
+      padding: 2px 6px;
       border-radius: 4px;
     }
     .badge {
-      padding: 3px 8px;
-      border-radius: 999px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
       font-size: 11px;
-      font-weight: 700;
-      color: #fff;
+      font-weight: 500;
+      color: var(--accent-ink);
       flex-shrink: 0;
     }
     .map-wrapper {
       position: relative;
       width: 100%;
       height: 100%;
-      background: #0b1120;
+      background: var(--bg);
     }
-    #map { width: 100%; height: 100%; background: #0b1120; }
+    #map { width: 100%; height: 100%; background: var(--bg); }
     .map-hud {
       position: absolute;
       top: 12px;
       right: 12px;
       z-index: 1000;
-      background: rgba(15, 23, 42, 0.92);
-      backdrop-filter: blur(6px);
-      border: 1px solid var(--border);
+      background: rgba(25, 25, 27, 0.96);
+      border: 1px solid var(--hairline-strong);
       border-radius: 8px;
       padding: 8px 12px;
       font-size: 12px;
-      color: #f8fafc;
+      color: var(--text);
       pointer-events: none;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.35);
-      max-width: 310px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+      max-width: 300px;
     }
     .map-legend-bar {
       position: absolute;
-      bottom: 22px;
+      bottom: 20px;
       left: 12px;
       z-index: 1000;
-      background: rgba(15, 23, 42, 0.92);
-      backdrop-filter: blur(6px);
-      border: 1px solid var(--border);
+      background: rgba(25, 25, 27, 0.96);
+      border: 1px solid var(--hairline-strong);
       border-radius: 8px;
       padding: 8px 12px;
       font-size: 11px;
-      color: #cbd5e1;
+      color: var(--text-secondary);
       display: flex;
       gap: 12px;
       align-items: center;
       flex-wrap: wrap;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
     }
-    .leg-item { display: flex; align-items: center; gap: 5px; }
-    .leg-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
-    .leg-line { width: 16px; height: 3.5px; border-radius: 2px; display: inline-block; }
+    .leg-item { display: flex; align-items: center; gap: 6px; }
+    .leg-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .leg-line { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }
+    .leg-line-dashed {
+      width: 16px;
+      height: 0;
+      border-top: 2px dashed var(--text-secondary);
+      display: inline-block;
+    }
     .layer-toggles {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      font-size: 11px;
+      gap: 8px;
+      font-size: 12px;
     }
     .layer-toggles label {
       display: flex;
       align-items: center;
-      gap: 6px;
-      background: #0f172a;
-      border: 1px solid rgba(255,255,255,0.05);
-      padding: 5px 8px;
-      border-radius: 6px;
+      gap: 8px;
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      padding: 6px 8px;
+      border-radius: 8px;
       cursor: pointer;
       user-select: none;
+      color: var(--text-secondary);
+      transition: border-color 140ms var(--ease), color 140ms var(--ease);
     }
-    .layer-toggles label:hover { border-color: var(--border); }
+    .layer-toggles label:hover {
+      border-color: var(--hairline-strong);
+      color: var(--text);
+    }
+    .layer-toggles input[type="checkbox"] {
+      accent-color: var(--accent);
+      flex-shrink: 0;
+    }
+    .layer-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
     .basemap-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 8px;
-      font-size: 11.5px;
-      color: #cbd5e1;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
     }
     .opacity-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-top: 7px;
-      font-size: 11px;
+      margin-top: 12px;
+      font-size: 12px;
       color: var(--muted);
     }
+    .opacity-row input[type="range"] { accent-color: var(--accent); }
     .tab-bar {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      background: #0f172a;
+      gap: 4px;
+      background: var(--surface);
       padding: 4px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
       flex-shrink: 0;
     }
     .tab-btn {
       background: transparent;
       color: var(--muted);
       border: none;
-      padding: 7px 8px;
+      padding: 8px;
       border-radius: 6px;
-      font-size: 11.5px;
-      font-weight: 600;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
       cursor: pointer;
-      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease);
     }
+    .tab-btn:hover { color: var(--text-secondary); }
     .tab-btn.active {
-      background: var(--panel-card);
-      color: #fff;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+      background: var(--surface-raised);
+      color: var(--text);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
-    .tab-pane { display: none; flex-direction: column; gap: 11px; }
+    .tab-pane { display: none; flex-direction: column; gap: 12px; }
     .tab-pane.active { display: flex; }
     .detail-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 7px;
-      margin-top: 9px;
+      gap: 8px;
+      margin-top: 12px;
     }
     .metric-box {
-      background: #0f172a;
-      border: 1px solid rgba(255,255,255,0.04);
-      padding: 7px 9px;
-      border-radius: 6px;
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      padding: 8px 12px;
+      border-radius: 8px;
     }
-    .metric-box span { display: block; color: var(--muted); font-size: 10px; }
-    .metric-box strong { font-size: 12.5px; color: #f8fafc; margin-top: 2px; display: block; }
+    .metric-box span { display: block; color: var(--muted); font-size: 11px; }
+    .metric-box strong {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      margin-top: 2px;
+      display: block;
+    }
     .subscore-list {
       display: flex;
       flex-direction: column;
       gap: 8px;
-      margin-top: 10px;
+      margin-top: 8px;
     }
     .subscore-item {
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 4px;
     }
     .subscore-head {
       display: flex;
       justify-content: space-between;
-      font-size: 11px;
-      color: #cbd5e1;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .subscore-head strong {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+      color: var(--text);
     }
     .subscore-track {
       width: 100%;
-      height: 7px;
-      background: #0f172a;
-      border-radius: 999px;
+      height: 6px;
+      background: var(--bg-deep);
+      border-radius: 4px;
       overflow: hidden;
     }
     .subscore-fill {
+      width: 100%;
       height: 100%;
-      border-radius: 999px;
-      transition: width 0.25s ease;
+      border-radius: 4px;
+      transform-origin: left center;
+      transition: transform 240ms var(--ease);
     }
     .guardrail-note {
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      background: var(--surface-raised);
+      border-left: 2px solid var(--hairline-strong);
+      padding: 12px;
+      border-radius: 8px;
+    }
+    .guardrail-note code {
+      font-family: var(--font-mono);
       font-size: 11px;
-      line-height: 1.45;
-      color: #cbd5e1;
-      background: rgba(168, 85, 247, 0.12);
-      border-left: 3px solid var(--purple);
-      padding: 8px 10px;
-      border-radius: 4px;
+      color: var(--text);
+    }
+    .route-key {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--text-secondary);
     }
     .route-box {
       margin-top: 8px;
-      background: #0f172a;
-      border: 1px solid rgba(255,255,255,0.05);
-      padding: 8px 10px;
-      border-radius: 7px;
-      font-size: 11.5px;
+      background: var(--bg-deep);
+      border: 1px solid var(--hairline);
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 12px;
       line-height: 1.55;
+      color: var(--text-secondary);
+    }
+    .route-box strong { color: var(--text); font-weight: 500; }
+    .btn-action, .btn-secondary {
+      border-radius: 8px;
+      padding: 0 12px;
+      height: 32px;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform 120ms var(--ease);
     }
     .btn-action {
-      background: #0284c7;
-      color: #fff;
-      border: none;
-      border-radius: 6px;
-      padding: 5px 10px;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
+      background: var(--text);
+      color: var(--accent-ink);
+      border: 1px solid transparent;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
     }
-    .btn-action:hover { background: #0369a1; }
+    .btn-action:hover { background: #dcdce0; }
+    .btn-action:active { transform: scale(0.98); }
+    .btn-secondary {
+      background: var(--surface-raised);
+      color: var(--text);
+      border: 1px solid var(--hairline-strong);
+    }
+    .btn-secondary:hover { border-color: rgba(237, 237, 237, 0.28); }
+    @media (max-width: 1080px) {
+      body { height: auto; overflow: auto; }
+      header { height: auto; padding: 12px 16px; flex-wrap: wrap; }
+      .workspace { grid-template-columns: 1fr; overflow: visible; }
+      .map-wrapper { height: 460px; }
+      .sidebar-left, .sidebar-right { border: none; border-bottom: 1px solid var(--hairline); }
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <h1>Bangkok Sidewalk Accessibility Intelligence Platform</h1>
-      <p>All 50 Administrative Districts (Khet) • OpenStreetMap ODbL • Ministerial Regulation B.E. 2548 &amp; 2564</p>
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>
+      </div>
+      <div>
+        <h1>Bangkok Sidewalk Accessibility</h1>
+        <p>50 districts · OpenStreetMap ODbL · Ministerial Regulation B.E. 2548 &amp; 2564</p>
+      </div>
     </div>
     <div class="kpi-strip" id="kpiStrip"></div>
   </header>
 
   <div class="workspace">
-    <!-- Left Sidebar: Map Controls, 50 District & Subdistrict Explorer, Wheelchair Route Planner -->
+    <!-- Left Sidebar: Map Controls, District Explorer, Route Comparison -->
     <div class="sidebar-left">
       <div class="card">
-        <h2>Map &amp; Basemap Controls</h2>
+        <h2>Map layers</h2>
         <div class="basemap-row">
-          <span>Basemap Style (No API Key):</span>
-          <select id="basemapSelect" style="width: 185px;">
-            <option value="esri_street" selected>Esri World Street Map</option>
-            <option value="esri_dark">Esri Dark Gray Canvas</option>
-            <option value="esri_light">Esri Light Gray Canvas</option>
-            <option value="esri_sat">Esri World Imagery (Satellite)</option>
+          <span>Basemap</span>
+          <select id="basemapSelect" style="width: 176px;">
+            <option value="esri_street" selected>Esri World Street</option>
+            <option value="esri_dark">Esri Dark Gray</option>
+            <option value="esri_light">Esri Light Gray</option>
+            <option value="esri_sat">Esri Satellite</option>
           </select>
         </div>
         <div class="layer-toggles">
-          <label><input type="checkbox" id="toggleDistricts" checked /> 50 Districts Choropleth</label>
-          <label><input type="checkbox" id="toggleWalkable" /> Walkable Footways (Cyan, Lazy)</label>
-          <label><input type="checkbox" id="toggleVerifiedWC" checked /> Verified Wheelchair (Blue)</label>
-          <label><input type="checkbox" id="toggleCvGt" checked /> Field Audits (Gold/Teal)</label>
-          <label><input type="checkbox" id="toggleBikeShared" checked /> Bicycle / Shared (Purple)</label>
-          <label><input type="checkbox" id="toggleStairs" /> Stair Barriers (Red)</label>
-          <label><input type="checkbox" id="toggleRoutes" checked /> Benchmark Routes</label>
+          <label><input type="checkbox" id="toggleDistricts" checked /><span class="layer-dot" style="background:var(--grade-b);"></span>Districts</label>
+          <label><input type="checkbox" id="toggleWalkable" /><span class="layer-dot" style="background:#06b6d4;"></span>Walkable</label>
+          <label><input type="checkbox" id="toggleVerifiedWC" checked /><span class="layer-dot" style="background:var(--accent);"></span>Verified WC</label>
+          <label><input type="checkbox" id="toggleCvGt" checked /><span class="layer-dot" style="background:#f59e0b;"></span>Field audits</label>
+          <label><input type="checkbox" id="toggleBikeShared" checked /><span class="layer-dot" style="background:var(--bike);"></span>Bike / shared</label>
+          <label><input type="checkbox" id="toggleStairs" /><span class="layer-dot" style="background:var(--danger);"></span>Stair barriers</label>
+          <label><input type="checkbox" id="toggleRoutes" checked /><span class="layer-dot" style="background:var(--text-secondary);"></span>Routes</label>
         </div>
         <div class="opacity-row">
-          <span>District Polygon Fill Opacity: <b id="opacityValLabel">22%</b></span>
+          <span>District fill opacity <b id="opacityValLabel" class="mono">22%</b></span>
           <input type="range" id="districtOpacitySlider" min="0" max="70" value="22" style="width: 120px;" />
         </div>
       </div>
 
       <div class="card card-flex">
-        <h2>50 Bangkok Districts Explorer <span id="districtCountLabel" style="color:var(--accent);">50/50</span></h2>
+        <h2>Districts <span id="districtCountLabel" class="mono" style="color:var(--accent);">50/50</span></h2>
         <div class="controls">
-          <input type="text" id="searchDistrict" placeholder="Search district, Yaowaphanit, Song Wat, Bang Wa..." />
-          <select id="filterGrade" style="width: 118px;">
-            <option value="ALL">All Grades</option>
+          <input type="text" id="searchDistrict" placeholder="Search district or hub" />
+          <select id="filterGrade" style="width: 112px;">
+            <option value="ALL">All grades</option>
             <option value="A">Grade A (&ge;75)</option>
             <option value="B">Grade B (60–74)</option>
             <option value="C">Grade C (45–59)</option>
             <option value="D">Grade D (&lt;45)</option>
           </select>
         </div>
-        <div class="quick-chips">
-          <span class="chip" onclick="quickSearch('Yaowaphanit')" title="Audit spotlight: Thanon Yaowaphanit">🏮 Yaowaphanit</span>
-          <span class="chip" onclick="quickSearch('Song Wat')" title="Audit spotlight: Thanon Song Wat">🥟 Song Wat</span>
-          <span class="chip" onclick="quickSearch('Bang Wa')">📍 Bang Wa</span>
-          <span class="chip" onclick="quickSearch('Hua Lamphong')">🚉 Hua Lamphong</span>
-          <span class="chip" onclick="quickSearch('Lumphini')">🌳 Lumphini</span>
-          <span class="chip" onclick="quickSearch('Silom')">🏙️ Silom</span>
-          <span class="chip" onclick="quickSearch('')">Reset</span>
+        <div class="quick-chips" id="quickChips">
+          <button type="button" class="chip" data-search="Yaowaphanit" title="Audit spotlight: Thanon Yaowaphanit">Yaowaphanit</button>
+          <button type="button" class="chip" data-search="Song Wat" title="Audit spotlight: Thanon Song Wat">Song Wat</button>
+          <button type="button" class="chip" data-search="Bang Wa">Bang Wa</button>
+          <button type="button" class="chip" data-search="Hua Lamphong">Hua Lamphong</button>
+          <button type="button" class="chip" data-search="Lumphini">Lumphini</button>
+          <button type="button" class="chip" data-search="Silom">Silom</button>
+          <button type="button" class="chip" data-search="">Reset</button>
         </div>
         <div class="district-list" id="districtList"></div>
       </div>
 
       <div class="card">
-        <h2>Wheelchair vs. Ambulatory Route Planner</h2>
+        <h2>Route comparison</h2>
         <select id="routeSelect"></select>
-        <div style="display:flex;gap:6px;margin-top:6px;align-items:center;">
-          <button class="btn-action" id="btnPickRouteMode" type="button" style="flex:1;">Pick Map Points (A &rarr; B)</button>
-          <button class="btn-action" id="btnClearCustomRoute" type="button" style="background:#475569;">Reset</button>
+        <div style="display:flex;gap:8px;margin-top:8px;align-items:center;">
+          <button class="btn-action" id="btnPickRouteMode" type="button" style="flex:1;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg>
+            <span>Pick points (A &rarr; B)</span>
+          </button>
+          <button class="btn-secondary" id="btnClearCustomRoute" type="button">Reset</button>
         </div>
-        <div id="customRouteHint" style="font-size:10.5px;color:var(--muted);margin-top:4px;">Live A&rarr;B routing uses <code>/api/route</code> when served via <code>app/server.py</code>.</div>
+        <div class="route-key">
+          <span class="leg-item"><span class="leg-line-dashed"></span>Ambulatory</span>
+          <span class="leg-item"><span class="leg-line" style="background:var(--accent);"></span>Wheelchair</span>
+        </div>
+        <div id="customRouteHint" style="font-size:11px;color:var(--muted);margin-top:8px;">Live routing uses <code>/api/route</code> via <code>app/server.py</code></div>
         <div class="route-box" id="routeSummaryBox"></div>
       </div>
     </div>
@@ -438,70 +639,77 @@
     <div class="map-wrapper">
       <div id="map"></div>
       <div class="map-hud" id="mapHud">
-        <strong>Bangkok 50-District Intelligence Map</strong><br/>
-        <span style="color:var(--muted);font-size:11px;">Hover or click any district or sidewalk corridor</span>
+        <div style="font-weight:500;">Bangkok 50-district network</div>
+        <div style="color:var(--muted);font-size:11px;">Hover or click any district or corridor</div>
       </div>
       <div class="map-legend-bar">
-        <div class="leg-item"><span class="leg-swatch" style="background:#059669;"></span>Grade A (&ge;75)</div>
-        <div class="leg-item"><span class="leg-swatch" style="background:#10b981;"></span>Grade B (60–74)</div>
-        <div class="leg-item"><span class="leg-swatch" style="background:#f59e0b;"></span>Grade C (45–59)</div>
-        <div class="leg-item"><span class="leg-swatch" style="background:#f97316;"></span>Grade D (&lt;45)</div>
-        <div class="leg-item"><span class="leg-line" style="background:#06b6d4;"></span>Walkable Sidewalk</div>
-        <div class="leg-item"><span class="leg-line" style="background:#0284c7;"></span>Verified Wheelchair</div>
-        <div class="leg-item"><span class="leg-line" style="background:#a855f7;"></span>Bicycle / Shared</div>
-        <div class="leg-item"><span class="leg-line" style="background:#ef4444;"></span>Stair Barrier</div>
+        <div class="leg-item"><span class="leg-swatch" style="background:var(--grade-a);"></span>Grade A (&ge;75)</div>
+        <div class="leg-item"><span class="leg-swatch" style="background:var(--grade-b);"></span>Grade B (60–74)</div>
+        <div class="leg-item"><span class="leg-swatch" style="background:var(--grade-c);"></span>Grade C (45–59)</div>
+        <div class="leg-item"><span class="leg-swatch" style="background:var(--grade-d);"></span>Grade D (&lt;45)</div>
+        <div class="leg-item"><span class="leg-line" style="background:#06b6d4;"></span>Walkable</div>
+        <div class="leg-item"><span class="leg-line" style="background:var(--accent);"></span>Verified WC</div>
+        <div class="leg-item"><span class="leg-line" style="background:var(--bike);"></span>Bike / shared</div>
+        <div class="leg-item"><span class="leg-line" style="background:var(--danger);"></span>Stairs</div>
       </div>
     </div>
 
-    <!-- Right Sidebar: Clean Tabbed Inspector & Scientific Guardrails -->
+    <!-- Right Sidebar: Tabbed Inspector & Audit -->
     <div class="sidebar-right">
-      <div class="tab-bar">
-        <button class="tab-btn active" id="tabBtnInspector" onclick="switchRightTab('inspector')">📍 District Inspector</button>
-        <button class="tab-btn" id="tabBtnAudit" onclick="switchRightTab('audit')">📊 Citywide Audit &amp; Gaps</button>
+      <div class="tab-bar" id="rightTabBar">
+        <button type="button" class="tab-btn active" id="tabBtnInspector" data-tab="inspector">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span>District inspector</span>
+        </button>
+        <button type="button" class="tab-btn" id="tabBtnAudit" data-tab="audit">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Citywide audit</span>
+        </button>
       </div>
 
-      <!-- Tab 1: Selected District Inspector (Fits 100% cleanly without cutoff) -->
       <div class="tab-pane active" id="tabPaneInspector">
         <div class="card" id="selectedDistrictCard">
           <h2>
-            <span id="selTitle">Select a District</span>
-            <button class="btn-action" id="btnZoomDistrict" title="Zoom map to this district">Zoom to District</button>
+            <span id="selTitle">Select a district</span>
+            <button type="button" class="btn-secondary" id="btnZoomDistrict" title="Zoom map to this district">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              <span>Zoom</span>
+            </button>
           </h2>
-          <div id="selSubtitle" style="font-size: 11.5px; color: var(--muted);">Click any district on the map or list</div>
-          <div id="selHubsRow" style="margin-top: 5px; font-size: 11px; color: #38bdf8;"></div>
+          <div id="selSubtitle" style="font-size: 12px; color: var(--muted);">Click any district on the map or list</div>
+          <div id="selHubsRow" style="margin-top: 4px; font-size: 12px; color: var(--accent);"></div>
 
           <div class="detail-grid" id="selMetricsGrid"></div>
 
-          <h2 style="margin-top: 12px; margin-bottom: 4px; font-size: 12px;">Multi-Criteria Sub-Score Breakdown (0–100)</h2>
+          <h2 style="margin-top: 16px; margin-bottom: 4px;">Sub-score breakdown (0–100)</h2>
           <div class="subscore-list" id="selSubscoreBars"></div>
         </div>
 
         <div class="card">
-          <h2>Field Observation &amp; Wheeled Mobility Note</h2>
+          <h2>Field observation</h2>
           <div class="guardrail-note">
-            <strong>Curb Ramps &amp; Shared Corridors:</strong> Along major corridors such as <em>Bang Wa (Phasi Charoen) &rarr; Tha Phra &rarr; Hua Lamphong</em>, curb cuts and shared bicycle/walking lanes provide continuous wheeled passage, whereas overpass stairs (<code>highway=steps</code>) require at-grade crossing detours.
+            <strong>Curb ramps and shared corridors:</strong> Along Bang Wa (Phasi Charoen), Tha Phra, and Hua Lamphong, curb cuts and shared paths allow continuous wheeled passage, while overpass stairs (<code>highway=steps</code>) require at-grade crossing detours.
           </div>
         </div>
       </div>
 
-      <!-- Tab 2: Citywide Evidence Split & OSM Missingness Audit -->
       <div class="tab-pane" id="tabPaneAudit">
         <div class="card">
-          <h2>Verified Wheelchair vs. Bicycle Evidence</h2>
+          <h2>Wheelchair vs. bicycle evidence</h2>
           <div class="guardrail-note">
-            <strong>Methodological Guardrail:</strong> Shared bicycle lanes &amp; cycleways (<code>bicycle=yes</code>, <code>cycleway=*</code>) are evaluated independently in the <strong>Bicycle Mobility Score</strong> (<strong>521.05 km</strong>) and strictly excluded from both the <strong>Wheelchair Accessibility Score</strong> (<strong>38.30 km</strong> verified) and dedicated cycleway wheelchair routing. Missing OSM tags remain <code>unknown</code>.
+            <strong>Methodological guardrail:</strong> Bicycle lanes and cycleways (<code>bicycle=yes</code>, <code>cycleway=*</code>) are scored separately in Bicycle Mobility (<strong>521.05 km</strong>) and excluded from Wheelchair Accessibility (<strong>38.30 km</strong> verified) and dedicated cycleway wheelchair routing. Missing OSM tags remain <code>unknown</code>.
           </div>
-          <div style="height: 175px; margin-top: 10px;">
+          <div style="height: 176px; margin-top: 12px;">
             <canvas id="evidenceChart"></canvas>
           </div>
         </div>
 
         <div class="card">
-          <h2>OSM Unknown Data Gap Audit (%)</h2>
-          <div style="font-size: 11px; color: var(--muted); margin-bottom: 6px;">
-            Percentage of mapped Bangkok features lacking explicit OSM accessibility attributes:
+          <h2>OSM missingness audit (%)</h2>
+          <div style="font-size: 12px; color: var(--muted); margin-bottom: 8px;">
+            Share of mapped Bangkok features missing explicit OSM accessibility tags
           </div>
-          <div style="height: 195px;">
+          <div style="height: 200px;">
             <canvas id="missingnessChart"></canvas>
           </div>
         </div>
@@ -664,25 +872,22 @@
     }
 
     function scoreColor(score) {
-      if (score >= 75) return "#059669";
-      if (score >= 60) return "#10b981";
-      if (score >= 45) return "#f59e0b";
+      if (score >= 75) return "#34d399";
+      if (score >= 60) return "#2dd4bf";
+      if (score >= 45) return "#eab308";
       if (score >= 30) return "#f97316";
-      return "#e11d48";
+      return "#e5484d";
     }
 
-    // Populate top KPI Strip
+    // Populate top KPI Strip (4 concise figures)
     const kpis = [
-      ["Districts Covered", EVAL_SUMMARY.districts_evaluated + " / 50"],
-      ["Footway Network", EVAL_SUMMARY.total_footway_length_km.toLocaleString() + " km"],
-      ["Verified Wheelchair", EVAL_SUMMARY.verified_wheelchair_km.toLocaleString() + " km"],
-      ["Bicycle / Shared", EVAL_SUMMARY.bicycle_shared_evidence_km.toLocaleString() + " km"],
-      ["Crossings Mapped", EVAL_SUMMARY.total_crossings.toLocaleString()],
-      ["Stair Barriers", EVAL_SUMMARY.total_stair_segments.toLocaleString()],
-      ["Mean Score", EVAL_SUMMARY.mean_accessibility_score + " / 100"]
+      ["Districts", EVAL_SUMMARY.districts_evaluated + " / 50", false],
+      ["Footways", EVAL_SUMMARY.total_footway_length_km.toLocaleString() + " km", false],
+      ["Verified WC", EVAL_SUMMARY.verified_wheelchair_km.toLocaleString() + " km", false],
+      ["Mean score", EVAL_SUMMARY.mean_accessibility_score + " / 100", true]
     ];
     document.getElementById("kpiStrip").innerHTML = kpis.map(
-      ([label, val]) => `<div class="kpi"><div class="kpi-label">${label}</div><div class="kpi-val">${val}</div></div>`
+      ([label, val, isAcc]) => `<div class="kpi"><div class="kpi-label">${label}</div><div class="kpi-val${isAcc ? " is-accent" : ""}">${val}</div></div>`
     ).join("");
 
     // Initialize Leaflet Map with Canvas Renderer for 60fps performance
@@ -764,7 +969,7 @@
       if (walkableLoading) return;
       walkableLoading = true;
       const hudEl = document.getElementById("mapHud");
-      if (hudEl) hudEl.textContent = "Loading lazy Walkable Footways vector layer...";
+      if (hudEl) hudEl.textContent = "Loading walkable footways layer";
       const s = document.createElement("script");
       s.src = "data/walkable_footways.js";
       s.onload = () => {
@@ -772,15 +977,15 @@
         if (window.__WALKABLE_FW_DATA) {
           initWalkableLayer(window.__WALKABLE_FW_DATA);
           map.addLayer(walkableLayerGroup);
-          if (hudEl) hudEl.textContent = "Walkable Footways layer loaded.";
+          if (hudEl) hudEl.textContent = "Walkable footways layer loaded";
         }
       };
       s.onerror = () => {
         walkableLoading = false;
         const msg = window.location.protocol === "file:"
-          ? "Walkable Footways blocked or missing under file:// — run `python app/server.py --port 8080` and open http://127.0.0.1:8080/"
+          ? "Walkable footways blocked under file:// — run python app/server.py --port 8080"
           : "Could not load data/walkable_footways.js";
-        if (hudEl) hudEl.innerHTML = `<span style="color:#f59e0b;font-weight:600;">${msg}</span>`;
+        if (hudEl) hudEl.innerHTML = `<span style="color:#eab308;font-weight:500;">${msg}</span>`;
       };
       document.head.appendChild(s);
     }
@@ -806,26 +1011,26 @@
     const geojsonDistricts = L.geoJSON(DISTRICTS_GEOJSON, {
       style: (feat) => ({
         fillColor: scoreColor(feat.properties.accessibility_score),
-        color: "#0f172a",
-        weight: 1.5,
+        color: "#0f0f10",
+        weight: 1.25,
         fillOpacity: getEffectiveDistrictFillOpacity()
       }),
       onEachFeature: (feat, layer) => {
         const p = feat.properties;
         districtFeatureMap[p.district_name_en] = { feat, layer };
         layer.on("mouseover", () => {
-          layer.setStyle({ weight: 2.8, color: "#0284c7" });
+          layer.setStyle({ weight: 2.2, color: "#2dd4bf" });
           mapHud.innerHTML = `
-            <div style="font-weight:700;color:#38bdf8;">#${esc(p.accessibility_rank)} ${esc(p.district_name_en)} (${esc(p.name)})</div>
-            <div>Score: <b>${esc(p.accessibility_score)} / 100</b> • ${esc(p.accessibility_grade)}</div>
-            <div style="color:#94a3b8;font-size:11px;">Footways: ${esc(p.footway_length_km)} km | Bike/Shared: ${esc(p.bicycle_shared_km)} km | Click to inspect</div>
+            <div class="mono" style="font-weight:500;color:var(--accent);">#${esc(p.accessibility_rank)} ${esc(p.district_name_en)} (${esc(p.name)})</div>
+            <div class="mono" style="margin-top:2px;">Score ${esc(p.accessibility_score)} / 100 · ${esc(p.accessibility_grade)}</div>
+            <div style="color:var(--muted);font-size:11px;margin-top:2px;">Footways ${esc(p.footway_length_km)} km · Bike ${esc(p.bicycle_shared_km)} km</div>
           `;
         });
         layer.on("mouseout", () => {
           const isSel = selectedDistrictName === p.district_name_en;
           layer.setStyle({
-            weight: isSel ? 3.0 : 1.5,
-            color: isSel ? "#38bdf8" : "#0f172a",
+            weight: isSel ? 2.4 : 1.25,
+            color: isSel ? "#2dd4bf" : "#0f0f10",
             fillOpacity: getEffectiveDistrictFillOpacity()
           });
         });
@@ -850,35 +1055,35 @@
 
     // Bicycle / Shared Evidence Layer
     L.geoJSON(BIKE_SHARED_GEOJSON, {
-      style: { color: "#9333ea", weight: 3.0, opacity: 0.90 },
+      style: { color: "#8b5cf6", weight: 3.0, opacity: 0.88 },
       onEachFeature: (f, l) => l.bindTooltip(
-        `<b>Bicycle / Shared Evidence (Unverified WC)</b>: ${esc(f.properties.name || "Shared Path")} (bicycle=${esc(f.properties.bicycle)})`
+        `<b>Bicycle / shared (unverified WC)</b>: ${esc(f.properties.name || "Shared path")} (bicycle=${esc(f.properties.bicycle)})`
       )
     }).addTo(bikeSharedLayerGroup);
 
     // Verified Wheelchair Layer
     L.geoJSON(VERIFIED_WC_GEOJSON, {
-      style: { color: "#0284c7", weight: 4.2, opacity: 0.98 },
+      style: { color: "#14b8a6", weight: 4.0, opacity: 0.96 },
       onEachFeature: (f, l) => l.bindTooltip(
-        `<b>Verified Wheelchair Corridor</b>: ${esc(f.properties.name || "Accessible Path")} (wheelchair=${esc(f.properties.wheelchair)}, width=${esc(f.properties.width_m || "N/A")}m)`
+        `<b>Verified wheelchair corridor</b>: ${esc(f.properties.name || "Accessible path")} (wheelchair=${esc(f.properties.wheelchair)}, width=${esc(f.properties.width_m || "N/A")}m)`
       )
     }).addTo(verifiedWCLayerGroup);
 
     // Stair Barriers Layer
     L.geoJSON(STAIRS_GEOJSON, {
-      style: { color: "#dc2626", weight: 3.8, opacity: 0.92 },
+      style: { color: "#e5484d", weight: 3.6, opacity: 0.92 },
       onEachFeature: (f, l) => l.bindTooltip(
-        `<b>Stair Barrier (highway=steps)</b>: ${esc(f.properties.name || "Overpass/Steps")} (steps=${esc(f.properties.step_count)}, ramp=${esc(f.properties.ramp)}, ramp:bicycle=${esc(f.properties.ramp_bicycle)})`
+        `<b>Stair barrier (highway=steps)</b>: ${esc(f.properties.name || "Steps")} (steps=${esc(f.properties.step_count)}, ramp=${esc(f.properties.ramp)}, ramp:bicycle=${esc(f.properties.ramp_bicycle)})`
       )
     }).addTo(stairsLayerGroup);
 
-    // CV Detections & Ground-Truth Field Audits Layer
+    // Ground-Truth Field Audits Layer
     L.geoJSON(CV_GT_GEOJSON, {
       pointToLayer: (feature, latlng) => {
         const isAudit = feature.properties.layer_type === "ground_truth_audit";
         return L.circleMarker(latlng, {
           radius: isAudit ? 7 : 5,
-          fillColor: isAudit ? "#f59e0b" : "#14b8a6",
+          fillColor: isAudit ? "#f59e0b" : "#2dd4bf",
           color: "#ffffff",
           weight: 2,
           opacity: 1.0,
@@ -888,18 +1093,18 @@
       style: (feature) => {
         const isAudit = feature.properties.layer_type === "ground_truth_audit";
         return {
-          color: isAudit ? "#f59e0b" : "#14b8a6",
-          weight: 4.8,
+          color: isAudit ? "#f59e0b" : "#2dd4bf",
+          weight: 4.5,
           opacity: 0.95
         };
       },
       onEachFeature: (f, l) => {
         const p = f.properties;
-        const icon = p.layer_type === "ground_truth_audit" ? "⭐ Ground-Truth Field Audit" : "👁️ CV Street Detection";
+        const label = p.layer_type === "ground_truth_audit" ? "Field audit" : "CV detection";
         l.bindTooltip(`
-          <b>${icon}</b>: ${esc(p.name || "")}<br/>
-          <span>Status: <b>${esc(p.accessibility_status || "verified")}</b> • Width: <b>${p.width_m ? esc(p.width_m) + "m" : "N/A"}</b> • Kerb: <b>${esc(p.kerb || "flush/lowered")}</b></span><br/>
-          <span style="font-size:10.5px;color:#cbd5e1;">${esc(p.notes || "")}</span>
+          <b>${label}</b>: ${esc(p.name || "")}<br/>
+          <span>Status: <b>${esc(p.accessibility_status || "verified")}</b> · Width: <b>${p.width_m ? esc(p.width_m) + "m" : "N/A"}</b> · Kerb: <b>${esc(p.kerb || "flush/lowered")}</b></span><br/>
+          <span style="font-size:11px;color:#a1a1a6;">${esc(p.notes || "")}</span>
         `);
       }
     }).addTo(cvGtLayerGroup);
@@ -927,40 +1132,47 @@
       document.getElementById("tabPaneAudit").classList.toggle("active", tab === "audit");
     }
 
+    document.getElementById("rightTabBar").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab-btn[data-tab]");
+      if (btn) switchRightTab(btn.dataset.tab);
+    });
+
     function updateDistrictInspector(p) {
-      document.getElementById("selTitle").innerHTML = `#${esc(p.accessibility_rank)} ${esc(p.district_name_en)} <span class="badge" style="background:${scoreColor(p.accessibility_score)};margin-left:6px;">WC: ${esc(p.accessibility_score)}</span>`;
-      document.getElementById("selSubtitle").textContent = `${p.name} • Quadrant: ${p.district_quadrant || "n/a"} • Bike Mobility: ${p.bicycle_mobility_score ?? "n/a"} (#${p.bicycle_mobility_rank ?? "?"}/50)`;
+      document.getElementById("selTitle").innerHTML = `<span class="mono">#${esc(p.accessibility_rank)}</span> ${esc(p.district_name_en)} <span class="badge" style="background:${scoreColor(p.accessibility_score)};margin-left:4px;">WC ${esc(p.accessibility_score)}</span>`;
+      document.getElementById("selSubtitle").textContent = `${p.name} · ${p.district_quadrant || "n/a"} · Bike ${p.bicycle_mobility_score ?? "n/a"} (#${p.bicycle_mobility_rank ?? "?"}/50)`;
 
       const hubInfo = DISTRICT_HUBS_INDEX[p.district_name_en];
-      document.getElementById("selHubsRow").textContent = hubInfo ? `📍 Key Hubs: ${hubInfo.label}` : "";
+      document.getElementById("selHubsRow").textContent = hubInfo ? `Hubs: ${hubInfo.label}` : "";
 
       const items = [
-        ["Data Confidence Score", p.data_confidence_score + " / 100"],
-        ["Footway Network", `${p.footway_length_km} km (${p.footway_segments} segs)`],
-        ["Verified Wheelchair", `${p.verified_wheelchair_km} km (${p.verified_wheelchair_segments} segs)`],
-        ["Bicycle / Shared Support", `${p.bicycle_shared_km} km (${p.bicycle_shared_segments} segs)`],
-        ["Pedestrian Crossings", `${p.crossing_count} (${p.signalized_crossings} signalized)`],
-        ["Stair Barriers", `${p.stair_segments} (${p.unramped_barrier_stairs} unramped)`],
-        ["Road Sidewalk 'yes'", `${p.road_sidewalk_yes} / ${p.road_segments} (${(p.road_sidewalk_yes_ratio*100).toFixed(1)}%)`],
-        ["Road Sidewalk 'unknown'", `${p.road_sidewalk_unknown} (${(p.road_sidewalk_unknown_ratio*100).toFixed(1)}%)`]
+        ["Data confidence", p.data_confidence_score + " / 100"],
+        ["Footways", `${p.footway_length_km} km (${p.footway_segments})`],
+        ["Verified wheelchair", `${p.verified_wheelchair_km} km (${p.verified_wheelchair_segments})`],
+        ["Bicycle / shared", `${p.bicycle_shared_km} km (${p.bicycle_shared_segments})`],
+        ["Crossings", `${p.crossing_count} (${p.signalized_crossings} sig)`],
+        ["Stair barriers", `${p.stair_segments} (${p.unramped_barrier_stairs} unramped)`],
+        ["Sidewalk confirmed", `${p.road_sidewalk_yes} / ${p.road_segments} (${(p.road_sidewalk_yes_ratio*100).toFixed(1)}%)`],
+        ["Sidewalk unknown", `${p.road_sidewalk_unknown} (${(p.road_sidewalk_unknown_ratio*100).toFixed(1)}%)`]
       ];
       document.getElementById("selMetricsGrid").innerHTML = items.map(
         ([k, v]) => `<div class="metric-box"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`
       ).join("");
 
       const subscores = [
-        ["Sidewalk Coverage (15% weight)", p.subscore_coverage, "#38bdf8"],
-        ["Network Continuity (25% weight)", p.subscore_continuity, "#10b981"],
-        ["Crossing Safety (20% weight)", p.subscore_crossings, "#f59e0b"],
-        ["Barrier-Free Index (20% weight)", p.subscore_barrier_free, "#f43f5e"],
-        ["Verified Wheelchair Quality (20% weight)", p.subscore_verified_wheelchair ?? 0, "#0284c7"]
+        ["Sidewalk coverage (15%)", p.subscore_coverage, "#71717a"],
+        ["Network continuity (25%)", p.subscore_continuity, "#71717a"],
+        ["Crossing safety (20%)", p.subscore_crossings, "#71717a"],
+        ["Barrier-free index (20%)", p.subscore_barrier_free, "#71717a"],
+        ["Verified wheelchair (20%)", p.subscore_verified_wheelchair ?? 0, "#2dd4bf"]
       ];
-      document.getElementById("selSubscoreBars").innerHTML = subscores.map(([label, val, col]) => `
+      document.getElementById("selSubscoreBars").innerHTML = subscores.map(([label, val, col]) => {
+        const ratio = Math.min(1, Math.max(0, Number(val) / 100));
+        return `
         <div class="subscore-item">
           <div class="subscore-head"><span>${label}</span><strong>${Number(val).toFixed(1)} / 100</strong></div>
-          <div class="subscore-track"><div class="subscore-fill" style="width:${Math.min(100, Math.max(0, val))}%;background:${col};"></div></div>
-        </div>
-      `).join("");
+          <div class="subscore-track"><div class="subscore-fill" style="transform:scaleX(${ratio.toFixed(4)});background:${col};"></div></div>
+        </div>`;
+      }).join("");
     }
 
     function selectDistrict(nameEn, panMap = false, customLatLon = null) {
@@ -976,8 +1188,8 @@
       geojsonDistricts.eachLayer(l => {
         const isSel = l === entry.layer;
         l.setStyle({
-          weight: isSel ? 3.0 : 1.5,
-          color: isSel ? "#38bdf8" : "#0f172a",
+          weight: isSel ? 2.4 : 1.25,
+          color: isSel ? "#2dd4bf" : "#0f0f10",
           fillOpacity: getEffectiveDistrictFillOpacity()
         });
       });
@@ -1023,9 +1235,9 @@
 
       if (filtered.length === 0) {
         listEl.innerHTML = `
-          <div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;background:#0f172a;border-radius:8px;">
-            No district matched "<b>${esc(q)}</b>".<br/>
-            <span style="font-size:11px;">Try searching a Khet or hub like <b>Bang Wa</b>, <b>Phasi Charoen</b>, <b>Hua Lamphong</b>, <b>Lumphini</b>, or <b>Silom</b>.</span>
+          <div style="padding:16px;text-align:center;color:var(--muted);font-size:12px;background:var(--bg-deep);border-radius:8px;border:1px solid var(--hairline);">
+            No district matched "<b>${esc(q)}</b>"<br/>
+            <span style="font-size:11px;">Try Bang Wa, Phasi Charoen, Hua Lamphong, Lumphini, or Silom</span>
           </div>
         `;
         return;
@@ -1036,11 +1248,14 @@
         const hubMatch = getHubMatchForDistrict(p.district_name_en, q);
         const focusAttr = hubMatch && hubMatch.focusLatLon ? esc(JSON.stringify(hubMatch.focusLatLon)) : "";
         const isActive = selectedDistrictName === p.district_name_en ? "active" : "";
-        return `<div class="district-item ${isActive}" data-name="${esc(p.district_name_en)}" data-focus="${focusAttr}">
-          <div>
-            <div class="d-title">#${esc(p.accessibility_rank)} ${esc(p.district_name_en)}</div>
-            <div class="d-sub">${esc(p.name)} • ${esc(p.footway_length_km)} km footways • Bike: ${esc(p.bicycle_shared_km)} km</div>
-            ${hubMatch ? `<span class="d-match">📍 ${esc(hubMatch.label)}</span>` : ""}
+        return `<div class="district-item ${isActive}" tabindex="0" data-name="${esc(p.district_name_en)}" data-focus="${focusAttr}">
+          <div class="d-main">
+            <span class="d-rank">#${esc(p.accessibility_rank)}</span>
+            <div>
+              <div class="d-title">${esc(p.district_name_en)}</div>
+              <div class="d-sub">${esc(p.name)} · <span class="mono">${esc(p.footway_length_km)} km</span></div>
+              ${hubMatch ? `<span class="d-match">${esc(hubMatch.label)}</span>` : ""}
+            </div>
           </div>
           <span class="badge" style="background:${scoreColor(p.accessibility_score)}">${esc(p.accessibility_score)}</span>
         </div>`;
@@ -1052,6 +1267,20 @@
       if (!item) return;
       const focusVal = item.dataset.focus ? JSON.parse(item.dataset.focus) : null;
       selectDistrict(item.dataset.name, true, focusVal);
+    });
+
+    document.getElementById("districtList").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const item = e.target.closest(".district-item");
+      if (!item) return;
+      e.preventDefault();
+      const focusVal = item.dataset.focus ? JSON.parse(item.dataset.focus) : null;
+      selectDistrict(item.dataset.name, true, focusVal);
+    });
+
+    document.getElementById("quickChips").addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip[data-search]");
+      if (chip) quickSearch(chip.dataset.search);
     });
 
     function quickSearch(term) {
@@ -1087,28 +1316,28 @@
     const clearPickBtn = document.getElementById("btnClearCustomRoute");
     const pickHintEl = document.getElementById("customRouteHint");
     if (window.location.protocol === "file:" && pickHintEl) {
-      pickHintEl.innerHTML = "<span style='color:#f59e0b;'>Static <code>file://</code> preview: Walkable Footways lazy layer &amp; live A&rarr;B routing require <code>python app/server.py --port 8080</code> (Option 2).</span>";
+      pickHintEl.innerHTML = "<span style='color:#eab308;'>Static <code>file://</code> preview — run <code>python app/server.py --port 8080</code> for walkable layer and live routing</span>";
     }
 
     function resetCustomRoute() {
       pickPoints = [];
       pickMode = false;
       customRouteLayer.clearLayers();
-      if (pickBtn) pickBtn.textContent = "Pick Map Points (A → B)";
-      if (pickHintEl) pickHintEl.innerHTML = "Live A&rarr;B routing uses <code>/api/route</code> when served via <code>app/server.py</code>.";
+      if (pickBtn) pickBtn.querySelector("span").textContent = "Pick points (A → B)";
+      if (pickHintEl) pickHintEl.innerHTML = "Live routing uses <code>/api/route</code> via <code>app/server.py</code>";
     }
 
     if (pickBtn) {
       pickBtn.addEventListener("click", () => {
         if (window.location.protocol === "file:") {
-          if (pickHintEl) pickHintEl.innerHTML = "<span style='color:#f59e0b;'>Offline <code>file://</code> mode: run <code>python app/server.py</code> &amp; open <code>http://127.0.0.1:8080/</code> for live A&rarr;B routing.</span>";
+          if (pickHintEl) pickHintEl.innerHTML = "<span style='color:#eab308;'>Offline <code>file://</code> mode — run <code>python app/server.py</code> and open <code>http://127.0.0.1:8080/</code></span>";
           return;
         }
         pickPoints = [];
         pickMode = true;
         customRouteLayer.clearLayers();
-        pickBtn.textContent = "Click Origin (A) on Map...";
-        if (pickHintEl) pickHintEl.textContent = "Step 1/2: Click anywhere on the Bangkok map to set Origin (A).";
+        pickBtn.querySelector("span").textContent = "Click origin (A) on map";
+        if (pickHintEl) pickHintEl.textContent = "Step 1/2: Click anywhere on the map to set origin (A)";
       });
     }
     if (clearPickBtn) clearPickBtn.addEventListener("click", resetCustomRoute);
@@ -1120,50 +1349,50 @@
       pickPoints.push([parseFloat(lat), parseFloat(lon)]);
       L.circleMarker([parseFloat(lat), parseFloat(lon)], {
         radius: 6, color: "#fff", weight: 2,
-        fillColor: pickPoints.length === 1 ? "#10b981" : "#f43f5e", fillOpacity: 0.95
+        fillColor: pickPoints.length === 1 ? "#34d399" : "#e5484d", fillOpacity: 0.95
       }).bindTooltip(pickPoints.length === 1 ? "Origin (A)" : "Destination (B)").addTo(customRouteLayer);
 
       if (pickPoints.length === 1) {
-        if (pickBtn) pickBtn.textContent = "Click Destination (B)...";
-        if (pickHintEl) pickHintEl.textContent = `Origin set (${lat}, ${lon}). Step 2/2: Click Destination (B).`;
+        if (pickBtn) pickBtn.querySelector("span").textContent = "Click destination (B)";
+        if (pickHintEl) pickHintEl.textContent = `Origin (${lat}, ${lon}) · Step 2/2: Click destination (B)`;
         return;
       }
       pickMode = false;
-      if (pickBtn) pickBtn.textContent = "Computing Live Route...";
+      if (pickBtn) pickBtn.querySelector("span").textContent = "Computing route";
       const [o, d] = pickPoints;
       const box = document.getElementById("routeSummaryBox");
-      if (box) box.innerHTML = "Querying <code>/api/route</code> across citywide pedestrian &amp; wheelchair graph...";
+      if (box) box.innerHTML = "Querying <code>/api/route</code> across citywide graph";
       try {
         const resp = await fetch(`/api/route?orig=${o[0]},${o[1]}&dest=${d[0]},${d[1]}`);
         const r = await resp.json();
         if (!resp.ok) throw new Error(r.error || "API error");
         if (r.ambulatory && r.ambulatory.coords_segments) {
-          r.ambulatory.coords_segments.forEach(seg => L.polyline(seg, { color: "#94a3b8", weight: 4, dashArray: "6,6", opacity: 0.85 }).addTo(customRouteLayer));
+          r.ambulatory.coords_segments.forEach(seg => L.polyline(seg, { color: "#a1a1a6", weight: 4, dashArray: "6,6", opacity: 0.88 }).addTo(customRouteLayer));
         }
         if (r.wheelchair && r.wheelchair.coords_segments) {
-          r.wheelchair.coords_segments.forEach(seg => L.polyline(seg, { color: "#0ea5e9", weight: 5, opacity: 0.95 }).addTo(customRouteLayer));
+          r.wheelchair.coords_segments.forEach(seg => L.polyline(seg, { color: "#2dd4bf", weight: 5, opacity: 0.96 }).addTo(customRouteLayer));
         }
         const ambReachable = Boolean(r.reachable_ambulatory ?? (r.ambulatory && r.ambulatory.reachable));
         const wcReachable = Boolean(r.reachable_wheelchair ?? (r.wheelchair && r.wheelchair.reachable));
         const ambDist = ambReachable && r.ambulatory ? `${r.ambulatory.distance_m} m (stairs: ${r.ambulatory.stairs_traversed ?? 0})` : "Unreachable";
-        const wcDist = wcReachable && r.wheelchair ? `${r.wheelchair.distance_m} m` : "Blocked / Disconnected";
+        const wcDist = wcReachable && r.wheelchair ? `${r.wheelchair.distance_m} m` : "Blocked / disconnected";
         const detour = wcReachable && r.detour_ratio ? `${r.detour_ratio}x (+${r.detour_extra_m ?? 0}m)` : "N/A";
         const snapA = r.snap_distance_origin_m ?? r.origin_snap_m ?? "?";
         const snapB = r.snap_distance_dest_m ?? r.dest_snap_m ?? "?";
         if (box) {
           box.innerHTML = `
-            <div><strong>Live Custom Route (A &rarr; B)</strong></div>
-            <div>Ambulatory Shortest: <strong>${esc(ambDist)}</strong></div>
-            <div>Wheelchair Barrier-Free: <strong style="color:#38bdf8;">${esc(wcDist)}</strong> (Detour: ${esc(detour)})</div>
-            <div><strong>Stairs Avoided:</strong> ${esc(r.stairs_avoided ?? 0)}</div>
-            <div style="font-size:10px;color:var(--muted);">Snap A: ${esc(snapA)}m • Snap B: ${esc(snapB)}m</div>
+            <div><strong>Custom route (A &rarr; B)</strong></div>
+            <div>Ambulatory <span class="mono"><strong>${esc(ambDist)}</strong></span></div>
+            <div>Wheelchair <span class="mono"><strong style="color:var(--accent);">${esc(wcDist)}</strong> (${esc(detour)})</span></div>
+            <div>Stairs avoided <span class="mono"><strong>${esc(r.stairs_avoided ?? 0)}</strong></span></div>
+            <div class="mono" style="font-size:11px;color:var(--muted);">Snap A ${esc(snapA)}m · Snap B ${esc(snapB)}m</div>
           `;
         }
-        if (pickHintEl) pickHintEl.textContent = "Live route computed! Click 'Pick Map Points' for another pair.";
+        if (pickHintEl) pickHintEl.textContent = "Route computed · click Pick points to try another pair";
       } catch (err) {
-        if (box) box.innerHTML = `<span style="color:#f43f5e;">Live route failed: ${esc(err.message)}</span>`;
+        if (box) box.innerHTML = `<span style="color:#e5484d;">Route failed: ${esc(err.message)}</span>`;
       } finally {
-        if (pickBtn) pickBtn.textContent = "Pick Map Points (A → B)";
+        if (pickBtn) pickBtn.querySelector("span").textContent = "Pick points (A → B)";
       }
     });
 
@@ -1180,34 +1409,34 @@
 
       if (amb && amb.coords_segments) {
         amb.coords_segments.forEach(seg => {
-          L.polyline(seg, { color: "#f59e0b", weight: 4.0, dashArray: "6,6", opacity: 0.9 })
-            .bindTooltip(`Ambulatory Shortest Path: ${amb.distance_m}m (Stairs traversed: ${amb.stairs_traversed})`)
+          L.polyline(seg, { color: "#a1a1a6", weight: 3.5, dashArray: "6,6", opacity: 0.9 })
+            .bindTooltip(`Ambulatory: ${amb.distance_m}m (stairs: ${amb.stairs_traversed})`)
             .addTo(routesLayerGroup);
           seg.forEach(pt => latlngs.push(pt));
         });
       }
       if (wc && wc.coords_segments) {
         wc.coords_segments.forEach(seg => {
-          L.polyline(seg, { color: "#0284c7", weight: 5.5, opacity: 0.95 })
-            .bindTooltip(`Wheelchair Barrier-Free Path: ${wc.distance_m}m (0 Unramped Stairs)`)
+          L.polyline(seg, { color: "#2dd4bf", weight: 5.0, opacity: 0.96 })
+            .bindTooltip(`Wheelchair barrier-free: ${wc.distance_m}m (0 unramped stairs)`)
             .addTo(routesLayerGroup);
           seg.forEach(pt => latlngs.push(pt));
         });
       }
 
       if (r.origin_latlon) {
-        L.circleMarker(r.origin_latlon, { radius: 6, color: "#10b981", fillColor: "#10b981", fillOpacity: 1 })
+        L.circleMarker(r.origin_latlon, { radius: 6, color: "#34d399", fillColor: "#34d399", fillOpacity: 1 })
           .bindTooltip("Origin: " + esc(r.name.split("->")[0])).addTo(routesLayerGroup);
       }
       if (r.dest_latlon) {
-        L.circleMarker(r.dest_latlon, { radius: 6, color: "#ef4444", fillColor: "#ef4444", fillOpacity: 1 })
+        L.circleMarker(r.dest_latlon, { radius: 6, color: "#e5484d", fillColor: "#e5484d", fillOpacity: 1 })
           .bindTooltip("Destination: " + esc(r.name.split("->")[1] || "")).addTo(routesLayerGroup);
       }
 
       document.getElementById("routeSummaryBox").innerHTML = `
-        <div><strong>Ambulatory Path:</strong> ${amb ? amb.distance_m + " m" : "N/A"} (Stair barriers used: <b>${amb ? amb.stairs_traversed : 0}</b>)</div>
-        <div><strong style="color:#38bdf8;">Wheelchair Barrier-Free:</strong> ${wc ? wc.distance_m + " m" : "Unreachable"} (Detour: <b>${r.detour_ratio ? r.detour_ratio + "x (+" + r.detour_extra_m + "m)" : "1.0x"}</b>)</div>
-        <div><strong>Stairs Avoided:</strong> ${r.stairs_avoided || 0} overpass/step barriers bypassed</div>
+        <div>Ambulatory <span class="mono"><strong>${amb ? amb.distance_m + " m" : "N/A"}</strong> (${amb ? amb.stairs_traversed : 0} stairs)</span></div>
+        <div>Wheelchair <span class="mono"><strong style="color:var(--accent);">${wc ? wc.distance_m + " m" : "Unreachable"}</strong> (${r.detour_ratio ? r.detour_ratio + "x, +" + r.detour_extra_m + "m" : "1.0x"})</span></div>
+        <div>Stairs avoided <span class="mono"><strong>${r.stairs_avoided || 0}</strong></span></div>
       `;
 
       if (panToRoute && latlngs.length > 0) {
@@ -1229,20 +1458,27 @@
     new Chart(document.getElementById("evidenceChart").getContext("2d"), {
       type: "doughnut",
       data: {
-        labels: ["Verified Wheelchair (km)", "Bicycle / Shared Evidence (km)", "Walkable Unverified OSM (km)"],
+        labels: ["Verified wheelchair (km)", "Bicycle / shared (km)", "Walkable unverified (km)"],
         datasets: [{
           data: [
             EVAL_SUMMARY.verified_wheelchair_km,
             EVAL_SUMMARY.bicycle_shared_evidence_km,
             Math.max(0, +(EVAL_SUMMARY.total_footway_length_km - EVAL_SUMMARY.verified_wheelchair_km - EVAL_SUMMARY.bicycle_shared_evidence_km).toFixed(2))
           ],
-          backgroundColor: ["#38bdf8", "#a855f7", "#475569"]
+          backgroundColor: ["#2dd4bf", "#71717a", "#27272a"],
+          borderColor: "#19191b",
+          borderWidth: 2
         }]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { position: "right", labels: { color: "#cbd5e1", font: { size: 10.5 } } } }
+        plugins: {
+          legend: {
+            position: "right",
+            labels: { color: "#a1a1a6", font: { family: "IBM Plex Mono", size: 11 }, boxWidth: 10 }
+          }
+        }
       }
     });
 
@@ -1250,7 +1486,7 @@
     new Chart(document.getElementById("missingnessChart").getContext("2d"), {
       type: "bar",
       data: {
-        labels: ["Width", "Kerb", "Tactile", "Wheelchair", "Stair Ramp", "Surface", "Road Sidewalk"],
+        labels: ["Width", "Kerb", "Tactile", "Wheelchair", "Stair ramp", "Surface", "Road sidewalk"],
         datasets: [{
           label: "% Unknown in OSM",
           data: [
@@ -1262,14 +1498,26 @@
             miss.footway_surface_unknown_pct,
             miss.road_sidewalk_unknown_pct
           ],
-          backgroundColor: "#f59e0b"
+          backgroundColor: ["#2dd4bf", "#71717a", "#71717a", "#71717a", "#71717a", "#71717a", "#52525b"],
+          borderRadius: 4
         }]
       },
       options: {
         indexAxis: "y",
         responsive: true,
         maintainAspectRatio: false,
-        scales: { x: { min: 0, max: 100, ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#cbd5e1", font: { size: 10.5 } } } },
+        scales: {
+          x: {
+            min: 0,
+            max: 100,
+            grid: { color: "rgba(237, 237, 237, 0.06)" },
+            ticks: { color: "#85858b", font: { family: "IBM Plex Mono", size: 11 } }
+          },
+          y: {
+            grid: { display: false },
+            ticks: { color: "#a1a1a6", font: { family: "IBM Plex Mono", size: 11 } }
+          }
+        },
         plugins: { legend: { display: false } }
       }
     });
