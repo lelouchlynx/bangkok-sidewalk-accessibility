@@ -27,6 +27,7 @@ def analyze_network_topology(G: nx.Graph) -> Dict[str, Any]:
             "total_length_km": 0.0,
             "walkable_length_km": 0.0,
             "stair_barrier_length_km": 0.0,
+            "non_wheelchair_traversable_length_km": 0.0,
             "verified_wheelchair_length_km": 0.0,
             "bicycle_shared_length_km": 0.0,
             "ambulatory_components": 0,
@@ -40,12 +41,17 @@ def analyze_network_topology(G: nx.Graph) -> Dict[str, Any]:
         }
 
     total_len_m = sum(d.get("length_m", 0.0) for _, _, d in G.edges(data=True))
-    stair_len_m = sum(
+    non_wc_len_m = sum(
         d.get("length_m", 0.0)
         for _, _, d in G.edges(data=True)
         if not d.get("wheelchair_traversable", True)
     )
-    walkable_len_m = total_len_m - stair_len_m
+    stair_len_m = sum(
+        d.get("length_m", 0.0)
+        for _, _, d in G.edges(data=True)
+        if d.get("network_type") == "stairs" and not d.get("wheelchair_traversable", True)
+    )
+    walkable_len_m = total_len_m - non_wc_len_m
 
     verified_wc_len_m = sum(
         d.get("length_m", 0.0)
@@ -96,6 +102,7 @@ def analyze_network_topology(G: nx.Graph) -> Dict[str, Any]:
         "total_length_km": round(total_len_m / 1000.0, 3),
         "walkable_length_km": round(walkable_len_m / 1000.0, 3),
         "stair_barrier_length_km": round(stair_len_m / 1000.0, 3),
+        "non_wheelchair_traversable_length_km": round(non_wc_len_m / 1000.0, 3),
         "verified_wheelchair_length_km": round(verified_wc_len_m / 1000.0, 3),
         "bicycle_shared_length_km": round(bike_shared_len_m / 1000.0, 3),
         "ambulatory_components": amb_comp_count,

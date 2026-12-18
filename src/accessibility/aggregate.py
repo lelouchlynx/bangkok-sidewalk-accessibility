@@ -68,50 +68,82 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
         fw_len_km = float(fw_d["length_km"].sum()) if not fw_d.empty else 0.0
         sidewalk_segs = int((fw_d["target_type"] == "sidewalk").sum()) if not fw_d.empty else 0
         cycleway_segs = int((fw_d["target_type"] == "cycleway").sum()) if not fw_d.empty else 0
+        cycleway_len_km = float(fw_d.loc[fw_d["target_type"] == "cycleway", "length_km"].sum()) if not fw_d.empty else 0.0
 
         if not fw_d.empty and "accessibility_evidence_class" in fw_d.columns:
             vc_mask = fw_d["accessibility_evidence_class"] == "verified_wheelchair"
             bk_mask = fw_d["accessibility_evidence_class"] == "bicycle_shared_evidence"
+            inacc_mask = fw_d["accessibility_evidence_class"] == "inaccessible"
             verified_wc_segs = int(vc_mask.sum())
             verified_wc_km = float(fw_d.loc[vc_mask, "length_km"].sum())
             bike_shared_segs = int(bk_mask.sum())
             bike_shared_km = float(fw_d.loc[bk_mask, "length_km"].sum())
+            narrow_barrier_segs = int((inacc_mask & (fw_d["target_type"] != "cycleway")).sum())
+            ped_mask = (fw_d["target_type"] != "cycleway") & (~bk_mask)
         else:
             verified_wc_segs = 0
             verified_wc_km = 0.0
             bike_shared_segs = 0
             bike_shared_km = 0.0
+            narrow_barrier_segs = 0
+            ped_mask = (fw_d["target_type"] != "cycleway") if not fw_d.empty else pd.Series(dtype=bool)
 
-        width_measured = int((fw_d["width_status"] == "measured").sum()) if not fw_d.empty and "width_status" in fw_d.columns else 0
-        width_compliant = int((fw_d["width_num"] >= MIN_UNOBSTRUCTED_WIDTH_M).sum()) if not fw_d.empty and "width_num" in fw_d.columns else 0
-        width_unknown = fw_segs - width_measured
+        fw_ped = fw_d[ped_mask] if not fw_d.empty else fw_d
+        width_measured = int((fw_ped["width_status"] == "measured").sum()) if not fw_ped.empty and "width_status" in fw_ped.columns else 0
+        width_compliant = int((fw_ped["width_num"] >= MIN_UNOBSTRUCTED_WIDTH_M).sum()) if not fw_ped.empty and "width_num" in fw_ped.columns else 0
+        width_unknown = len(fw_ped) - width_measured
 
         # Crossings
         crossing_cnt = len(cr_d)
         sig_crossings = int((cr_d["traffic_signals"] == "yes").sum()) if not cr_d.empty and "traffic_signals" in cr_d.columns else 0
         marked_crossings = int(cr_d["crossing_type"].isin(["marked", "zebra", "traffic_signals"]).sum()) if not cr_d.empty and "crossing_type" in cr_d.columns else 0
-        curb_lowered = int(cr_d["kerb"].isin(["lowered", "flush"]).sum()) if not cr_d.empty and "kerb" in cr_d.columns else 0
+        curb_lowered = int(cr_d["kerb"].isin(["lowered", "flush", "no"]).sum()) if not cr_d.empty and "kerb" in cr_d.columns else 0
         tactile_crossings = int((cr_d["tactile_paving"] == "yes").sum()) if not cr_d.empty and "tactile_paving" in cr_d.columns else 0
 
         # Stairs & Ramps
         stair_segs = len(st_d)
         stair_len_km = float(st_d["length_km"].sum()) if not st_d.empty else 0.0
-        ramped_stairs = int((st_d["ramp"] == "yes").sum()) if not st_d.empty and "ramp" in st_d.columns else 0
-        bike_ramped_stairs = int((st_d.get("ramp_bicycle", pd.Series(dtype=str)) == "yes").sum()) if not st_d.empty else 0
-        unramped_stairs = max(stair_segs - ramped_stairs - bike_ramped_stairs, 0)
+        if not st_d.empty:
+            st_ramp = st_d.get("ramp", pd.Series("unknown", index=st_d.index))
+            st_ramp_wc = st_d.get("ramp_wheelchair", pd.Series("unknown", index=st_d.index))
+            st_ramp_bk = st_d.get("ramp_bicycle", pd.Series("unknown", index=st_d.index))
+            st_wc = st_d.get("wheelchair", pd.Series("no", index=st_d.index))
+            wc_ramped_mask = (
+                (st_ramp_wc == "yes")
+                | st_wc.isin(["yes", "designated"])
+                | ((st_ramp == "yes") & (st_ramp_bk != "yes") & (st_wc != "no"))
+            )
+            bike_ramped_mask = st_ramp_bk == "yes"
+            ramped_stairs = int(wc_ramped_mask.sum())
+            bike_ramped_stairs = int(bike_ramped_mask.sum())
+            unramped_stairs = int((~(wc_ramped_mask | bike_ramped_mask)).sum())
+        else:
+            ramped_stairs = 0
+            bike_ramped_stairs = 0
+            unramped_stairs = 0
 
         # Barriers & Curbs
         barrier_cnt = len(br_d)
         obstacle_nodes = int((br_d["node_role"] == "physical_obstacle").sum()) if not br_d.empty and "node_role" in br_d.columns else 0
         accessible_curb_nodes = int((br_d["node_role"] == "accessible_curb_or_gate").sum()) if not br_d.empty and "node_role" in br_d.columns else 0
 
-        # Roads
+        # Roads (separate exhaustively fetched arterials from tag-filtered local streets)
         road_segs = len(rd_d)
         road_len_km = float(rd_d["length_km"].sum()) if not rd_d.empty else 0.0
         rd_sw_yes = int((rd_d["sidewalk_exists"] == "yes").sum()) if not rd_d.empty and "sidewalk_exists" in rd_d.columns else 0
         rd_sw_no = int((rd_d["sidewalk_exists"] == "no").sum()) if not rd_d.empty and "sidewalk_exists" in rd_d.columns else 0
         rd_sw_unk = int((rd_d["sidewalk_exists"] == "unknown").sum()) if not rd_d.empty and "sidewalk_exists" in rd_d.columns else 0
         rd_cycle = int((~rd_d.get("cycleway", pd.Series("unknown", index=rd_d.index)).isin(["unknown", "no", "none"])).sum()) if not rd_d.empty else 0
+
+        if not rd_d.empty and "highway" in rd_d.columns:
+            art_d = rd_d[rd_d["highway"].isin(["primary", "secondary", "tertiary"])]
+        else:
+            art_d = rd_d
+        art_segs = len(art_d)
+        art_len_km = float(art_d["length_km"].sum()) if not art_d.empty else 0.0
+        art_sw_yes = int((art_d["sidewalk_exists"] == "yes").sum()) if not art_d.empty and "sidewalk_exists" in art_d.columns else 0
+        art_sw_no = int((art_d["sidewalk_exists"] == "no").sum()) if not art_d.empty and "sidewalk_exists" in art_d.columns else 0
+        art_sw_unk = int((art_d["sidewalk_exists"] == "unknown").sum()) if not art_d.empty and "sidewalk_exists" in art_d.columns else 0
 
         rows.append({
             "osm_id": d_row["osm_id"],
@@ -124,10 +156,12 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
             "footway_length_km": round(fw_len_km, 3),
             "sidewalk_segments": sidewalk_segs,
             "cycleway_segments": cycleway_segs,
+            "cycleway_length_km": round(cycleway_len_km, 3),
             "verified_wheelchair_segments": verified_wc_segs,
             "verified_wheelchair_km": round(verified_wc_km, 3),
             "bicycle_shared_segments": bike_shared_segs,
             "bicycle_shared_km": round(bike_shared_km, 3),
+            "narrow_barrier_segments": narrow_barrier_segs,
             "width_measured_segments": width_measured,
             "width_compliant_segments": width_compliant,
             "width_unknown_segments": width_unknown,
@@ -150,6 +184,11 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
             "road_sidewalk_no": rd_sw_no,
             "road_sidewalk_unknown": rd_sw_unk,
             "road_cycleway_segments": int(rd_cycle),
+            "arterial_road_segments": art_segs,
+            "arterial_road_length_km": round(art_len_km, 3),
+            "arterial_sidewalk_yes": art_sw_yes,
+            "arterial_sidewalk_no": art_sw_no,
+            "arterial_sidewalk_unknown": art_sw_unk,
             "geometry": d_row.geometry,
         })
 

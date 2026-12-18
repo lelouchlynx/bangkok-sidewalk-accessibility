@@ -20,7 +20,6 @@ from typing import Any, Dict, List, Optional, Tuple
 import geopandas as gpd
 import networkx as nx
 import numpy as np
-from pyproj import Transformer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -48,8 +47,6 @@ def _surface_impedance_factor(surface: str, ev_class: str) -> float:
 
     if ev_class == "verified_wheelchair":
         return base * 0.90
-    if ev_class == "bicycle_shared_evidence":
-        return base * 0.95
     return base
 
 
@@ -68,7 +65,6 @@ def build_pedestrian_graph(
 
     gdf_wgs = gdf_combined.to_crs("EPSG:4326")
     gdf_utm = gdf_combined.to_crs(BANGKOK_UTM_CRS)
-    to_wgs = Transformer.from_crs(BANGKOK_UTM_CRS, "EPSG:4326", always_xy=True)
 
     # First pass: count snapped vertex occurrences across all ways to identify intermediate junctions
     vertex_counts: Counter[Tuple[int, int]] = Counter()
@@ -114,11 +110,12 @@ def build_pedestrian_graph(
 
         is_barrier_stair = (net_type == "stairs" or acc_status == "barrier_stairs") and ev_class != "verified_wheelchair"
         is_too_narrow = width_m is not None and width_m < MIN_WHEELCHAIR_WIDTH_M
-        is_inaccessible = ev_class == "inaccessible"
+        is_inaccessible = ev_class == "inaccessible" or str(acc_status).lower() == "barrier_narrow"
+        is_dedicated_cycleway = net_type == "cycleway"
         has_curb_ramp = bool(row_utm.get("has_curb_ramp", False)) or net_type in ("pedestrian_mall", "living_street")
-        wheelchair_traversable = not (is_barrier_stair or is_too_narrow or is_inaccessible)
+        wheelchair_traversable = not (is_barrier_stair or is_too_narrow or is_inaccessible or is_dedicated_cycleway)
         imp_factor = _surface_impedance_factor(surface, ev_class)
-        if has_curb_ramp and ev_class != "verified_wheelchair":
+        if has_curb_ramp and ev_class != "verified_wheelchair" and not is_dedicated_cycleway:
             imp_factor = imp_factor * 0.95
 
         # Determine split indices (start, any intermediate junction with count >= 2, end)
@@ -158,6 +155,8 @@ def build_pedestrian_graph(
 
             if G.has_edge(u_key, v_key):
                 existing = G[u_key][v_key]
+                if existing.get("wheelchair_traversable", False) and not wheelchair_traversable:
+                    continue
                 if wheelchair_traversable and not existing.get("wheelchair_traversable", False):
                     pass
                 elif existing["length_m"] <= seg_len_m:

@@ -9,6 +9,7 @@ prefer verified wheelchair and shared bicycle-pedestrian corridors).
 
 from __future__ import annotations
 
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 import networkx as nx
@@ -18,7 +19,16 @@ from pyproj import Transformer
 
 from src.network.build_graph import BANGKOK_UTM_CRS, build_wheelchair_subgraph
 
-_TO_UTM = Transformer.from_crs("EPSG:4326", BANGKOK_UTM_CRS, always_xy=True)
+_THREAD_LOCAL = threading.local()
+
+
+def _get_utm_transformer() -> Transformer:
+    """Return a per-thread pyproj Transformer for safe concurrent routing."""
+    t = getattr(_THREAD_LOCAL, "to_utm", None)
+    if t is None:
+        t = Transformer.from_crs("EPSG:4326", BANGKOK_UTM_CRS, always_xy=True)
+        _THREAD_LOCAL.to_utm = t
+    return t
 
 
 # Curated real-world Origin-Destination benchmark pairs in Lumphini / Pathum Wan
@@ -83,7 +93,7 @@ def find_nearest_node(
     if G.number_of_nodes() == 0:
         raise ValueError("Graph is empty.")
 
-    qx, qy = _TO_UTM.transform(lon, lat)
+    qx, qy = _get_utm_transformer().transform(lon, lat)
     best_node = None
     best_dist_sq = float("inf")
 
@@ -168,6 +178,8 @@ def compute_accessible_route(
     G: nx.Graph,
     origin_latlon: Tuple[float, float],
     dest_latlon: Tuple[float, float],
+    G_wc: Optional[nx.Graph] = None,
+    max_wc_fallback_extra_snap_m: float = 20.0,
 ) -> Dict[str, Any]:
     """
     Compute and compare the shortest ambulatory route and the barrier-free
@@ -176,7 +188,8 @@ def compute_accessible_route(
     if G.number_of_edges() == 0:
         return {"reachable_ambulatory": False, "reachable_wheelchair": False}
 
-    G_wc = build_wheelchair_subgraph(G)
+    if G_wc is None:
+        G_wc = build_wheelchair_subgraph(G)
 
     u_amb, v_amb, u_dist, v_dist = _find_best_connected_pair(G, origin_latlon, dest_latlon)
     amb_result: Optional[Dict[str, Any]] = None
@@ -191,8 +204,13 @@ def compute_accessible_route(
             wc_path = nx.shortest_path(G_wc, u_amb, v_amb, weight="weight_wheelchair")
             wc_result = _extract_path_summary(G_wc, wc_path)
         else:
-            u_wc, v_wc, _, _ = _find_best_connected_pair(G_wc, origin_latlon, dest_latlon)
-            if u_wc is not None and v_wc is not None and nx.has_path(G_wc, u_wc, v_wc):
+            u_wc, v_wc, wc_u_dist, wc_v_dist = _find_best_connected_pair(G_wc, origin_latlon, dest_latlon)
+            if (
+                u_wc is not None
+                and v_wc is not None
+                and max(wc_u_dist - u_dist, wc_v_dist - v_dist) <= max_wc_fallback_extra_snap_m
+                and nx.has_path(G_wc, u_wc, v_wc)
+            ):
                 wc_path = nx.shortest_path(G_wc, u_wc, v_wc, weight="weight_wheelchair")
                 wc_result = _extract_path_summary(G_wc, wc_path)
 

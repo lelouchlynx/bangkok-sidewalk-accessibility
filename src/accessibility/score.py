@@ -39,77 +39,171 @@ def assign_accessibility_grade(score: float) -> str:
 
 def compute_district_accessibility_scores(gdf_districts_agg: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     """
-    Compute the 5 component sub-scores, composite Accessibility Score (0-100),
-    Data Completeness Confidence Index (0-100), letter grade, and priority rank
-    across all 50 Bangkok districts.
-
-    Sub-score weights (aligned with configs/config.yaml):
-        1. Coverage & Sidewalk Presence:       30%
-        2. Network Continuity & Walkability:   25%
-        3. Crossing Protection & Curb Ramps:   20%
-        4. Barrier-Free Ratio (Stair/Obstacle):15%
-        5. Wheeled & Shared-Bike Support:      10%
+    Compute two strictly separated district evaluations across all 50 Bangkok districts:
+      - Stream A: `wheelchair_accessibility_score` (0-100, aliased to `accessibility_score`)
+        using scale-free mapped quality ratios and zero bicycle lane contribution:
+          1. Coverage & Footway-to-Road Presence: 15%
+          2. Network Continuity & Step-Free Share:  25%
+          3. Crossing Safety, Curb & Tactile Ratio: 20%
+          4. Barrier-Free Ratio (<1.50m & Stairs):  20%
+          5. Verified Wheelchair & Width Rate:      20%
+      - Stream B: `bicycle_mobility_score` (0-100) evaluated purely on cycleways,
+        shared bike lanes, and bicycle-ramped crossings/stairs.
+      - Axis Y: `data_confidence_score` (0-100) + `district_quadrant` separating
+        OSM mapping completeness from observed physical accessibility quality.
     """
     if gdf_districts_agg.empty:
         return gdf_districts_agg.copy()
 
     df = gdf_districts_agg.copy()
 
-    # 1. Coverage Subscore (30%): Footway density + road sidewalk confirmed ratio + footway/road ratio
-    s_fw_density = _robust_min_max_scale(df["footway_density_km_per_km2"], q_high=0.90)
-    s_road_sw = (df["road_sidewalk_yes_ratio"] * 100.0).clip(0.0, 100.0)
+    # ==========================================================================
+    # STREAM A: WHEELCHAIR ACCESSIBILITY SCORE (0% Bicycle Contamination,
+    #           Scale-Free Mapped Quality Ratios to Decouple Mapping Completeness)
+    # ==========================================================================
+    ped_fw_km = (
+        df["pedestrian_footway_length_km"]
+        if "pedestrian_footway_length_km" in df.columns
+        else df["footway_length_km"]
+    )
+    art_sw_yes_ratio = (
+        df["arterial_sidewalk_yes_ratio"]
+        if "arterial_sidewalk_yes_ratio" in df.columns
+        else df["road_sidewalk_yes_ratio"]
+    )
+    art_sw_unk_ratio = (
+        df["arterial_sidewalk_unknown_ratio"]
+        if "arterial_sidewalk_unknown_ratio" in df.columns
+        else df["road_sidewalk_unknown_ratio"]
+    )
+
+    # 1. Coverage Subscore (15%): Physical footway-to-road ratio + unbiased arterial sidewalk coverage
+    s_art_sw = (art_sw_yes_ratio * 100.0).clip(0.0, 100.0)
     s_fw_road = _robust_min_max_scale(df["footway_to_road_length_ratio"], q_high=0.90)
-    df["subscore_coverage"] = (0.45 * s_fw_density + 0.35 * s_road_sw + 0.20 * s_fw_road).round(2)
+    df["subscore_coverage"] = (0.35 * s_art_sw + 0.65 * s_fw_road).round(2)
 
-    # 2. Continuity Subscore (25%): Walkable network scale vs stair interruption
-    walkable_share = (
-        df["footway_length_km"] / (df["footway_length_km"] + df["stair_length_km"] + 1e-6)
-    ).clip(0.0, 1.0)
-    has_network = (df["footway_length_km"] > 0.05).astype(float)
-    s_scale = _robust_min_max_scale(np.log1p(df["footway_length_km"]), q_high=0.90)
-    df["subscore_continuity"] = (has_network * (0.65 * walkable_share * 100.0 + 0.35 * s_scale)).round(2)
+    # 2. Continuity Subscore (25%): Non-cycle walkable share vs step/overpass interruption rate
+    walkable_share = (ped_fw_km / (ped_fw_km + df["stair_length_km"] + 1e-6)).clip(0.0, 1.0)
+    has_network = (ped_fw_km > 0.05).astype(float)
+    step_free_rate = (1.0 - (df["stairs_per_footway_km"] / 2.5).clip(0.0, 1.0)) * 100.0
+    df["subscore_continuity"] = (has_network * (0.70 * walkable_share * 100.0 + 0.30 * step_free_rate)).round(2)
 
-    # 3. Crossing Safety & Curb Subscore (20%): Crossing density + signalized/marked share + curb cuts
-    crossing_per_road_km = (df["crossing_count"] / df["road_length_km"].replace(0, np.nan)).fillna(0.0)
-    s_cr_density = _robust_min_max_scale(crossing_per_road_km, q_high=0.90)
+    # 3. Crossing Safety & Curb Subscore (20%): Per-crossing protection, curb-ramp, and tactile quality ratios
     s_cr_protected = ((0.60 * df["signalized_crossing_ratio"] + 0.40 * df["marked_crossing_ratio"]) * 100.0).clip(0.0, 100.0)
-    s_curbs = _robust_min_max_scale(df["curb_lowered_crossings"] + df["accessible_curb_nodes"], q_high=0.90)
-    df["subscore_crossings"] = (0.45 * s_cr_density + 0.35 * s_cr_protected + 0.20 * s_curbs).round(2)
+    curb_cr_ratio = (
+        df["curb_lowered_crossing_ratio"]
+        if "curb_lowered_crossing_ratio" in df.columns
+        else (df["curb_lowered_crossings"] / df["crossing_count"].replace(0, np.nan)).fillna(0.0).clip(0.0, 1.0)
+    )
+    tact_cr_ratio = (
+        df["tactile_crossing_ratio"]
+        if "tactile_crossing_ratio" in df.columns
+        else pd.Series(0.0, index=df.index)
+    )
+    has_crossings = (df["crossing_count"] > 0).astype(float)
+    df["subscore_crossings"] = (
+        has_crossings * (0.50 * s_cr_protected + 0.35 * (curb_cr_ratio * 100.0) + 0.15 * (tact_cr_ratio * 100.0))
+    ).round(2)
 
-    # 4. Barrier-Free Subscore (15%): Penalizes un-ramped stair barriers and physical obstacles per footway km
-    unramped_per_km = (df["unramped_barrier_stairs"] / df["footway_length_km"].replace(0, np.nan)).fillna(0.0)
-    obstacles_per_km = (df["physical_obstacle_nodes"] / df["footway_length_km"].replace(0, np.nan)).fillna(0.0)
-    barrier_penalty = (unramped_per_km * 12.0 + obstacles_per_km * 4.0).clip(0.0, 100.0)
+    # 4. Barrier-Free Subscore (20%): Per-km penalty for unramped stairs, <1.50m narrow segments & obstacles
+    narrow_cnt = df["narrow_barrier_segments"] if "narrow_barrier_segments" in df.columns else pd.Series(0.0, index=df.index)
+    ped_denom = ped_fw_km.replace(0, np.nan)
+    unramped_per_km = (df["unramped_barrier_stairs"] / ped_denom).fillna(0.0)
+    narrow_per_km = (narrow_cnt / ped_denom).fillna(0.0)
+    obstacles_per_km = (df["physical_obstacle_nodes"] / ped_denom).fillna(0.0)
+    barrier_penalty = (unramped_per_km * 10.0 + narrow_per_km * 8.0 + obstacles_per_km * 4.0).clip(0.0, 100.0)
     df["subscore_barrier_free"] = np.where(
-        df["footway_length_km"] > 0.0,
+        ped_fw_km > 0.0,
         (100.0 - barrier_penalty).clip(10.0, 100.0),
         20.0,
     ).round(2)
 
-    # 5. Wheeled & Shared-Path Support Subscore (10%):
-    # Strictly weights verified wheelchair (2x) higher than bicycle/shared-path supporting evidence (1x)
-    s_verified_wc = _robust_min_max_scale(df["verified_wheelchair_km"], q_high=0.90)
-    s_bike_support = _robust_min_max_scale(df["bicycle_shared_km"] + df["road_cycleway_segments"] * 0.2, q_high=0.90)
-    df["subscore_wheeled_support"] = (0.60 * s_verified_wc + 0.40 * s_bike_support).round(2)
+    # 5. Verified Wheelchair Quality Subscore (20%): Verified wheelchair share & compliant width ratio (0% bicycle)
+    wc_len_ratio = (
+        df["verified_wheelchair_length_ratio"]
+        if "verified_wheelchair_length_ratio" in df.columns
+        else (df["verified_wheelchair_km"] / ped_denom).fillna(0.0).clip(0.0, 1.0)
+    )
+    s_verified_share = _robust_min_max_scale(wc_len_ratio, q_high=0.90)
+    w_comp_ratio = (
+        df["width_compliant_among_measured_ratio"]
+        if "width_compliant_among_measured_ratio" in df.columns
+        else pd.Series(0.0, index=df.index)
+    )
+    has_measured_w = df["width_measured_segments"] > 0
+    s_verified_wc = np.where(
+        has_measured_w,
+        0.65 * s_verified_share + 0.35 * (w_comp_ratio * 100.0),
+        s_verified_share,
+    )
+    df["subscore_verified_wheelchair"] = pd.Series(s_verified_wc, index=df.index).round(2)
 
-    # Composite Accessibility Score (0 - 100)
-    df["accessibility_score"] = (
-        0.30 * df["subscore_coverage"]
+    # Composite Wheelchair Accessibility Score (0 - 100)
+    df["wheelchair_accessibility_score"] = (
+        0.15 * df["subscore_coverage"]
         + 0.25 * df["subscore_continuity"]
         + 0.20 * df["subscore_crossings"]
-        + 0.15 * df["subscore_barrier_free"]
-        + 0.10 * df["subscore_wheeled_support"]
+        + 0.20 * df["subscore_barrier_free"]
+        + 0.20 * df["subscore_verified_wheelchair"]
     ).round(2)
+    # Alias kept for downstream schema compatibility; strictly equals wheelchair_accessibility_score
+    df["accessibility_score"] = df["wheelchair_accessibility_score"]
+
+    # ==========================================================================
+    # STREAM B: BICYCLE MOBILITY SCORE (Dedicated Cycleways & Shared Corridors)
+    # ==========================================================================
+    bike_km = df["bicycle_infrastructure_km"] if "bicycle_infrastructure_km" in df.columns else df["bicycle_shared_km"]
+    bike_road_ratio = (
+        df["bicycle_to_road_length_ratio"]
+        if "bicycle_to_road_length_ratio" in df.columns
+        else (bike_km / df["road_length_km"].replace(0, np.nan)).fillna(0.0).clip(0.0, 1.0)
+    )
+    road_cycle_ratio = (
+        df["road_cycleway_ratio"]
+        if "road_cycleway_ratio" in df.columns
+        else (df["road_cycleway_segments"] / df["road_segments"].replace(0, np.nan)).fillna(0.0).clip(0.0, 1.0)
+    )
+    bike_ramped = df["bicycle_ramped_stairs"] if "bicycle_ramped_stairs" in df.columns else pd.Series(0.0, index=df.index)
+    bike_stair_ratio = (bike_ramped / df["stair_segments"].replace(0, np.nan)).fillna(0.0).clip(0.0, 1.0)
+
+    s_bike_ratio = _robust_min_max_scale(bike_road_ratio, q_high=0.90)
+    s_bike_scale = _robust_min_max_scale(bike_km, q_high=0.90)
+    s_road_cycle = _robust_min_max_scale(road_cycle_ratio, q_high=0.90)
+    s_bike_ramp = (bike_stair_ratio * 100.0).clip(0.0, 100.0)
+
+    df["bicycle_mobility_score"] = (
+        0.45 * s_bike_ratio + 0.30 * s_bike_scale + 0.15 * s_road_cycle + 0.10 * s_bike_ramp
+    ).round(2)
+    df["bicycle_mobility_grade"] = df["bicycle_mobility_score"].apply(assign_accessibility_grade)
+    df["bicycle_mobility_rank"] = df["bicycle_mobility_score"].rank(ascending=False, method="min").astype(int)
 
     # Separate Data Completeness / Confidence Index (0 - 100)
-    # Reflects known road sidewalk tags, width measurements, and mapped feature density
-    known_road_sw_ratio = 1.0 - df["road_sidewalk_unknown_ratio"]
+    known_arterial_sw_ratio = 1.0 - art_sw_unk_ratio
+    s_density_completeness = _robust_min_max_scale(df["footway_density_km_per_km2"], q_high=0.90)
     s_mapped_volume = _robust_min_max_scale(np.log1p(df["footway_segments"] + df["crossing_count"]), q_high=0.90)
     df["data_confidence_score"] = (
-        0.45 * (known_road_sw_ratio * 100.0)
-        + 0.20 * (df["width_known_ratio"] * 100.0)
-        + 0.35 * s_mapped_volume
+        0.35 * (known_arterial_sw_ratio * 100.0)
+        + 0.15 * (df["width_known_ratio"] * 100.0)
+        + 0.25 * s_density_completeness
+        + 0.25 * s_mapped_volume
     ).round(2)
+
+    # 2D Quadrant Classification (Observed Wheelchair Accessibility vs Mapping Completeness)
+    score_thresh = float(df["wheelchair_accessibility_score"].median()) if len(df) >= 10 else 50.0
+    conf_thresh = float(df["data_confidence_score"].median()) if len(df) >= 10 else 50.0
+
+    def _quadrant(r: pd.Series) -> str:
+        high_acc = float(r["wheelchair_accessibility_score"]) >= score_thresh
+        high_conf = float(r["data_confidence_score"]) >= conf_thresh
+        if high_acc and high_conf:
+            return "Verified Accessible Leader"
+        if not high_acc and high_conf:
+            return "Mapped Priority Deficit"
+        if high_acc and not high_conf:
+            return "Promising Under-Tagged"
+        return "Data-Sparse / Needs Survey"
+
+    df["district_quadrant"] = df.apply(_quadrant, axis=1)
 
     df["accessibility_grade"] = df["accessibility_score"].apply(assign_accessibility_grade)
     df["accessibility_rank"] = df["accessibility_score"].rank(ascending=False, method="min").astype(int)
