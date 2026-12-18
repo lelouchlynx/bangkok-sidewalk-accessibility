@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bangkok Sidewalk Accessibility — 50-District Audit</title>
+  <meta name="description" content="Only 1.3% of Bangkok's mapped sidewalks are confirmed wheelchair-ready. Explore accessibility scores across all 50 districts, stair barriers, and real-world trip detours." />
+
+  <!-- OpenGraph / Social Meta -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Bangkok Sidewalk Accessibility — 50-District Audit" />
+  <meta property="og:description" content="Only 1.3% of Bangkok's mapped sidewalks are confirmed wheelchair-ready. Explore all 50 districts, stair barriers, and real-world wheelchair detours." />
+  <meta property="og:image" content="og-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Bangkok Sidewalk Accessibility — 50-District Audit" />
+  <meta name="twitter:description" content="Only 1.3% of Bangkok's mapped sidewalks are confirmed wheelchair-ready. Explore all 50 districts, stair barriers, and real-world wheelchair detours." />
+  <meta name="twitter:image" content="og-preview.png" />
+
+  <!-- Inline SVG Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cpath d='M8 22h8l4-8h4M13 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+
+  <!-- Fonts & Leaflet 1.9.4 (No Node/Chart.js dependencies) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+__CSS_BUNDLE__
+  </style>
+</head>
+<body>
+  <a href="#main" class="skip-link">Skip to main content</a>
+
+  <header class="site-header">
+    <nav class="site-nav container" aria-label="Primary">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="9" cy="5.5" r="2" />
+            <path d="M9 10v5h5l2.5 4.5" />
+            <path d="M6.5 14.5a4.5 4.5 0 1 0 7.2 3.6" />
+          </svg>
+        </span>
+        <span class="brand-name">Bangkok Sidewalks</span>
+      </a>
+      <ul class="nav-links">
+        <li>
+          <a href="#map-section">
+            <span class="nav-full">Map</span>
+            <span class="nav-short">Map</span>
+          </a>
+        </li>
+        <li>
+          <a href="#real-trips">
+            <span class="nav-full">Real Trips</span>
+            <span class="nav-short">Trips</span>
+          </a>
+        </li>
+        <li>
+          <a href="#what-maps-miss">
+            <span class="nav-full">What Maps Miss</span>
+            <span class="nav-short">Data</span>
+          </a>
+        </li>
+        <li>
+          <a href="#how-we-score">
+            <span class="nav-full">How We Score</span>
+            <span class="nav-short">Method</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- 1. 10-Second Hero + 3 Key Finding Cards -->
+    <section class="hero container" id="top" aria-labelledby="hero-title">
+      <p class="eyebrow mono" id="heroEyebrow">50 BANGKOK DISTRICTS · ~2,940 KM OF FOOTPATHS</p>
+      <h1 id="hero-title" class="hero-title">
+        Only 1.3% of Bangkok's mapped sidewalks are confirmed wheelchair-ready.
+      </h1>
+      <p class="hero-lead" id="heroLead">
+        We audited ~2,940 km of footpaths, ~20,200 crossings, and ~2,600 stairways across all 50 districts. Even the highest-scoring neighborhoods lack basic curb-ramp and width records.
+      </p>
+
+      <div class="hero-actions">
+        <a href="#map-section" class="btn-primary">Explore the map</a>
+        <a href="#how-we-score" class="btn-secondary">How we score</a>
+      </div>
+
+      <div class="findings-grid" id="findingsGrid" aria-label="Key findings">
+        <article class="finding-card">
+          <div class="finding-top">
+            <span class="finding-metric mono" id="findingWcKm">38 km</span>
+            <span class="finding-tag mono" id="findingWcShare">~1.3% of footpaths</span>
+          </div>
+          <h2 class="finding-title">Confirmed wheelchair-ready</h2>
+          <p class="finding-desc" id="findingWcDesc">
+            Verified width, smooth surface, and step-free crossings. ~520 km of bike &amp; shared lanes are scored separately.
+          </p>
+        </article>
+
+        <article class="finding-card">
+          <div class="finding-top">
+            <span class="finding-metric mono" id="findingMeanScore">53 / 100</span>
+            <span class="finding-tag mono" id="findingScoreRange">Median 51 · Range 33–75</span>
+          </div>
+          <h2 class="finding-title">Citywide average score</h2>
+          <p class="finding-desc" id="findingScoreDesc">
+            Samphanthawong &amp; Phra Nakhon lead at 75; Nong Chok is lowest at 33. No district exceeds 75 yet.
+          </p>
+        </article>
+
+        <article class="finding-card">
+          <div class="finding-top">
+            <span class="finding-metric mono">~98%–100%</span>
+            <span class="finding-tag mono">Missing map details</span>
+          </div>
+          <h2 class="finding-title">What street maps miss</h2>
+          <p class="finding-desc">
+            ~98% of footpaths lack width tags and ~100% of crossings lack curb-ramp info. Missing data is treated as "unknown," never pass or fail.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 2. Top 5 vs Bottom 5 At a Glance -->
+    <section class="section container" id="rankings" aria-labelledby="rankings-title">
+      <div class="section-head">
+        <h2 id="rankings-title" class="section-title">Districts at a Glance</h2>
+        <p class="section-subtitle">Select any district to jump to its location on the map and inspect its full breakdown.</p>
+      </div>
+
+      <div class="rank-grid">
+        <div class="rank-card">
+          <div class="rank-card-head">
+            <h3 class="rank-card-title">Highest-scoring districts</h3>
+            <span class="tier-pill tier-better">Better access · 60–75</span>
+          </div>
+          <div class="rank-list" id="topFiveList" role="list"></div>
+        </div>
+
+        <div class="rank-card">
+          <div class="rank-card-head">
+            <h3 class="rank-card-title">Lowest-scoring districts</h3>
+            <span class="tier-pill tier-major">Major gaps · Under 45</span>
+          </div>
+          <div class="rank-list" id="bottomFiveList" role="list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Spacious Map Explorer -->
+    <section class="section container" id="map-section" aria-labelledby="map-section-title">
+      <div class="section-head map-section-head">
+        <div>
+          <h2 id="map-section-title" class="section-title">Explore All 50 Districts</h2>
+          <p class="section-subtitle">Search a neighborhood or transit station, filter by score tier, or toggle infrastructure layers.</p>
+        </div>
+        <div class="map-head-actions">
+          <div class="map-status-pill" id="mapStatusPill" aria-live="polite">
+            Hover or select a district · 50 districts audited
+          </div>
+          <button type="button" class="btn-secondary is-hidden" id="btnClearActiveRoute">Clear trip route</button>
+        </div>
+      </div>
+
+      <div class="map-explorer">
+        <!-- Search, Tier Filters & District Drawer (floating top-left on desktop, stacked above map on mobile) -->
+        <div class="map-panel-tl">
+          <div class="search-bar-card">
+            <div class="search-row">
+              <label for="searchDistrict" class="sr-only">Search Bangkok district or landmark</label>
+              <div class="search-input-wrap">
+                <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" />
+                </svg>
+                <input
+                  id="searchDistrict"
+                  type="search"
+                  placeholder="Search district or landmark (Asok, Yaowarat, Bang Wa)..."
+                  autocomplete="off"
+                />
+              </div>
+              <button
+                type="button"
+                id="btnToggleDrawer"
+                class="btn-drawer-toggle"
+                aria-expanded="false"
+                aria-controls="districtDrawer"
+              >
+                <span id="drawerBtnLabel">50 districts</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="tier-filter-row" id="tierFilterRow" role="group" aria-label="Filter districts by accessibility tier">
+              <button type="button" class="filter-chip active" data-tier="ALL" aria-pressed="true">All <span class="chip-count mono" id="countAll">50</span></button>
+              <button type="button" class="filter-chip" data-tier="better" aria-pressed="false">Better 60–75 <span class="chip-count mono" id="countBetter">10</span></button>
+              <button type="button" class="filter-chip" data-tier="moderate" aria-pressed="false">Moderate 50–59 <span class="chip-count mono" id="countModerate">19</span></button>
+              <button type="button" class="filter-chip" data-tier="limited" aria-pressed="false">Limited 45–49 <span class="chip-count mono" id="countLimited">13</span></button>
+              <button type="button" class="filter-chip" data-tier="major" aria-pressed="false">Major gaps &lt;45 <span class="chip-count mono" id="countMajor">8</span></button>
+            </div>
+          </div>
+
+          <div class="district-drawer" id="districtDrawer" hidden>
+            <div class="district-drawer-head">
+              <span class="mono" id="drawerCountText">Showing 50 of 50 districts</span>
+              <button type="button" class="btn-text-sm" id="btnCloseDrawer" aria-label="Close district list">Close</button>
+            </div>
+            <div class="district-list" id="districtList"></div>
+          </div>
+        </div>
+
+        <div class="map-shell" id="mapShell">
+          <div id="map" class="map-canvas" role="region" aria-label="Interactive map of Bangkok sidewalk accessibility across 50 districts"></div>
+
+        <!-- Top-Right Floating Layers & Zoom/Reset Controls -->
+        <div class="map-panel-tr">
+          <div class="layers-wrap">
+            <button
+              type="button"
+              id="btnLayers"
+              class="btn-map-pill"
+              aria-expanded="false"
+              aria-controls="layersPopover"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                <polyline points="2 17 12 22 22 17" />
+                <polyline points="2 12 12 17 22 12" />
+              </svg>
+              <span>Layers</span>
+            </button>
+
+            <div class="layers-popover" id="layersPopover" role="dialog" aria-label="Map style and data layers" hidden>
+              <div class="popover-head">
+                <span class="popover-title">Map Layers</span>
+                <button type="button" class="btn-icon-sm" id="btnCloseLayers" aria-label="Close layers menu">×</button>
+              </div>
+
+              <fieldset class="popover-group">
+                <legend>Map style</legend>
+                <label class="radio-row"><input type="radio" name="basemap" value="esri_light" checked /><span>Light Gray (Default)</span></label>
+                <label class="radio-row"><input type="radio" name="basemap" value="esri_dark" /><span>Dark Gray</span></label>
+                <label class="radio-row"><input type="radio" name="basemap" value="esri_sat" /><span>Satellite</span></label>
+                <label class="radio-row"><input type="radio" name="basemap" value="esri_street" /><span>Street Detail</span></label>
+              </fieldset>
+
+              <fieldset class="popover-group">
+                <legend>Overlays</legend>
+                <label class="check-row">
+                  <input type="checkbox" id="toggleVerifiedWC" checked />
+                  <span class="swatch-line swatch-emerald" aria-hidden="true"></span>
+                  <span>Verified wheelchair paths (38 km)</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="toggleStairs" />
+                  <span class="swatch-square swatch-red" aria-hidden="true"></span>
+                  <span>Stair barriers (~2,600)</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="toggleCvGt" checked />
+                  <span class="swatch-dot swatch-violet" aria-hidden="true"></span>
+                  <span>Field audit spots</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="toggleBikeShared" />
+                  <span class="swatch-dashed swatch-orange" aria-hidden="true"></span>
+                  <span>Bike &amp; shared lanes (~520 km)</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="toggleWalkable" />
+                  <span class="swatch-line swatch-slate" aria-hidden="true"></span>
+                  <span>All unmapped footpaths (~2,940 km)</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="toggleDistricts" checked />
+                  <span class="swatch-square swatch-blue" aria-hidden="true"></span>
+                  <span>District color shading</span>
+                </label>
+              </fieldset>
+            </div>
+          </div>
+
+          <div class="map-zoom-controls" role="group" aria-label="Map zoom and reset controls">
+            <button type="button" id="btnZoomIn" class="btn-zoom" aria-label="Zoom in">+</button>
+            <button type="button" id="btnZoomOut" class="btn-zoom" aria-label="Zoom out">−</button>
+            <button type="button" id="btnResetMap" class="btn-zoom btn-reset" aria-label="Reset map view">Reset</button>
+          </div>
+        </div>
+
+        <!-- Bottom-Left Spacious Legend Pill -->
+        <div class="map-legend" id="mapLegend" aria-label="Map legend">
+          <div class="legend-row">
+            <span class="legend-group-label">Score</span>
+            <span class="legend-item"><span class="legend-box" style="background:#0369a1;"></span>Better 60–75 (<span class="mono" id="legBetter">10</span>)</span>
+            <span class="legend-item"><span class="legend-box" style="background:#7dd3fc;"></span>Moderate 50–59 (<span class="mono" id="legModerate">19</span>)</span>
+            <span class="legend-item"><span class="legend-box" style="background:#fbbf24;"></span>Limited 45–49 (<span class="mono" id="legLimited">13</span>)</span>
+            <span class="legend-item"><span class="legend-box" style="background:#be123c;"></span>Major gaps &lt;45 (<span class="mono" id="legMajor">8</span>)</span>
+          </div>
+          <div class="legend-row legend-layers-row" id="legendLayersRow">
+            <span class="legend-group-label">Layers</span>
+            <span class="legend-item" data-leg="wc"><span class="swatch-line swatch-emerald"></span>Wheelchair-ready</span>
+            <span class="legend-item is-hidden" data-leg="stairs"><span class="swatch-square swatch-red"></span>Stairs</span>
+            <span class="legend-item" data-leg="audit"><span class="swatch-dot swatch-violet"></span>Field audit</span>
+            <span class="legend-item is-hidden" data-leg="bike"><span class="swatch-dashed swatch-orange"></span>Bike/shared</span>
+            <span class="legend-item is-hidden" data-leg="unmapped"><span class="swatch-line swatch-slate"></span>Unmapped footpaths</span>
+            <span class="legend-item is-hidden" data-leg="route-foot"><span class="swatch-dashed swatch-charcoal"></span>On foot</span>
+            <span class="legend-item is-hidden" data-leg="route-wc"><span class="swatch-line swatch-emerald"></span>Wheelchair route</span>
+          </div>
+        </div>
+
+        <!-- Dismissible Slide-Over District Card (Desktop right panel / Mobile bottom sheet) -->
+        <aside
+          class="district-card"
+          id="districtCard"
+          role="region"
+          aria-labelledby="dcTitle"
+          hidden
+        >
+          <div class="dc-header">
+            <div class="dc-title-block">
+              <div class="dc-rank-line mono" id="dcRankLine">#1 of 50</div>
+              <h3 class="dc-title" id="dcTitle">Samphanthawong</h3>
+              <p class="dc-thai" id="dcThai" lang="th">เขตสัมพันธวงศ์</p>
+            </div>
+            <div class="dc-header-actions">
+              <button type="button" class="btn-secondary btn-sm" id="btnZoomDistrict">Zoom</button>
+              <button type="button" class="btn-icon-close" id="btnCloseDistrict" aria-label="Close district details">×</button>
+            </div>
+          </div>
+
+          <div class="dc-badges-row">
+            <span class="tier-pill dc-score-pill mono" id="dcScorePill">75 / 100 · Better access</span>
+            <span class="detail-badge" id="dcDetailBadge">High map detail (81%)</span>
+          </div>
+
+          <p class="dc-sparse-note is-hidden" id="dcSparseNote">
+            Many streets here are unmapped in OpenStreetMap — a low score may reflect missing records rather than missing sidewalks.
+          </p>
+
+          <p class="dc-hubs is-hidden" id="dcHubs"></p>
+
+          <div class="dc-stats-grid" id="dcStatsGrid"></div>
+
+          <div class="dc-subscores">
+            <h4 class="dc-subhead">What drives this score</h4>
+            <div class="subscore-list" id="dcSubscores"></div>
+          </div>
+
+          <div class="dc-audit-note is-hidden" id="dcAuditNote"></div>
+        </aside>
+      </div>
+      </div>
+    </section>
+
+    <!-- 4. Real-World Trip Cards -->
+    <section class="section container" id="real-trips" aria-labelledby="trips-title">
+      <div class="section-head trips-head">
+        <div>
+          <h2 id="trips-title" class="section-title">Real-World Trips: On Foot vs. In a Wheelchair</h2>
+          <p class="section-subtitle">
+            Seven real Bangkok crossings and corridors showing how a single staircase changes a short walk into a detour or dead end.
+          </p>
+        </div>
+        <div id="localRoutingBar" class="local-routing-bar is-hidden">
+          <button type="button" class="btn-primary" id="btnPickRouteMode">Pick custom A → B on map</button>
+          <button type="button" class="btn-secondary is-hidden" id="btnClearCustomRoute">Clear custom route</button>
+        </div>
+      </div>
+
+      <p class="trips-status-note" id="tripsStatusNote">
+        Showing 7 pre-computed Bangkok trips. Run the local Python server for custom A→B routing.
+      </p>
+
+      <div id="customRouteResult" class="custom-route-result is-hidden" aria-live="polite"></div>
+
+      <div class="trips-grid" id="tripsGrid"></div>
+    </section>
+
+    <!-- 5. Why This Matters & What Maps Miss -->
+    <section class="section container" id="what-maps-miss" aria-labelledby="miss-title">
+      <div class="section-head">
+        <h2 id="miss-title" class="section-title">Why This Matters &amp; What Maps Miss</h2>
+        <p class="section-subtitle">
+          Even the best map of Bangkok leaves critical accessibility attributes blank. We separate confirmed facts from missing records and bike infrastructure.
+        </p>
+      </div>
+
+      <div class="analysis-grid">
+        <article class="analysis-card">
+          <h3 class="analysis-title">Mapping Blind Spots Across Bangkok</h3>
+          <p class="analysis-lead">Share of OpenStreetMap features missing each accessibility detail citywide.</p>
+          <dl class="bar-chart-list" id="missingnessBars"></dl>
+          <p class="analysis-footnote">
+            Missing records are scored as "unknown" — never assumed pass or fail.
+          </p>
+        </article>
+
+        <article class="analysis-card">
+          <h3 class="analysis-title">Wheelchair-Ready vs. Bike &amp; Shared Lanes</h3>
+          <p class="analysis-lead">How Bangkok's ~2,940 km of mapped footpaths break down by verified accessibility.</p>
+          <dl class="bar-chart-list" id="evidenceBars"></dl>
+          <div class="callout-box" id="bikeGuardrailCallout">
+            <strong>Why bike lanes are scored separately:</strong>
+            <span id="bikeCalloutText">
+              In Thawi Watthana, extensive bike lanes give it a cycling score of 90 / 100, while its wheelchair score is 58 / 100. Paint-only bike lanes and stair bike channels never count as wheelchair-ready.
+            </span>
+          </div>
+        </article>
+      </div>
+
+      <article class="spotlight-card" aria-labelledby="spotlight-title">
+        <div class="spotlight-body">
+          <p class="eyebrow mono">FIELD AUDIT SPOTLIGHT · SAMPHANTHAWONG (75 / 100)</p>
+          <h3 id="spotlight-title" class="spotlight-title">How Street View audits turn "unknown" streets into verified routes</h3>
+          <p class="spotlight-desc">
+            Standard street maps often leave historic alleys unmarked. Field verification across Chinatown confirmed flush granite paving and lowered curbs that connect seamlessly without steps.
+          </p>
+          <div class="spotlight-items" id="spotlightItems"></div>
+        </div>
+        <div class="spotlight-action">
+          <button type="button" class="btn-primary" id="btnViewSpotlight">View Chinatown audits on map</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- 6. How We Score Accordion -->
+    <section class="section container" id="how-we-score" aria-labelledby="method-title">
+      <div class="section-head">
+        <h2 id="method-title" class="section-title">How We Score</h2>
+        <p class="section-subtitle">
+          Every district receives a 0–100 score built from five weighted infrastructure checks and strict separation of unverified data.
+        </p>
+      </div>
+
+      <div class="accordion-list">
+        <details class="accordion-item" open>
+          <summary>5 Weighted Pillars of the Accessibility Score</summary>
+          <div class="accordion-body">
+            <ul class="pillar-list">
+              <li><strong>Step-free network (25%):</strong> How connected sidewalks remain when stairways and steep barriers are removed.</li>
+              <li><strong>Crossing safety (20%):</strong> Share of pedestrian crossings with traffic signals, marked crosswalks, lowered curb ramps, and tactile paving.</li>
+              <li><strong>Stair &amp; obstacle freedom (20%):</strong> Density of stairways without ramps and physical obstacles per kilometer of footpath.</li>
+              <li><strong>Confirmed wheelchair paths (20%):</strong> Share of footpaths verified with smooth surface, sufficient width, or field audit evidence.</li>
+              <li><strong>Sidewalk coverage (15%):</strong> Share of city roads with confirmed sidewalks and overall footpath density.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="accordion-item">
+          <summary>Why No District Reaches 75+ Yet</summary>
+          <div class="accordion-body">
+            <p>
+              Samphanthawong (74.84, rounded to <strong>75</strong>) and Phra Nakhon (74.74, rounded to <strong>75</strong>) top the city thanks to dense historic walkways and targeted renovations. However, nearly 100% of street crossings across Bangkok still lack curb-ramp and tactile-paving tags, keeping crossing safety scores low and capping every district at 75 or below.
+            </p>
+          </div>
+        </details>
+
+        <details class="accordion-item">
+          <summary>Thailand's Accessibility Standard (1.5 m Width Rule)</summary>
+          <div class="accordion-body">
+            <p>
+              Footpath geometry checks follow Thailand's <strong>Ministerial Regulation B.E. 2548 (2005) &amp; B.E. 2564 (2021)</strong>: at least <strong>1.5 m</strong> of unobstructed sidewalk width, smooth non-slip surfaces, lowered curb ramps at intersections, and tactile paving strips. Any path measured narrower than 1.5 m is flagged as a physical barrier rather than wheelchair-ready.
+            </p>
+          </div>
+        </details>
+
+        <details class="accordion-item">
+          <summary>Missing = "Unknown" &amp; Bike Separation Guardrail</summary>
+          <div class="accordion-body">
+            <p>
+              Unmapped footpaths are never assumed accessible or inaccessible—they remain labeled "unknown" alongside a transparent <em>Map detail</em> rating for each district. Additionally, cycling infrastructure (such as <code class="mono">highway=cycleway</code>, <code class="mono">bicycle=yes</code>, and stair bike channels <code class="mono">ramp:bicycle=yes</code>) is scored separately so bike lanes never inflate wheelchair scores.
+            </p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <p class="footer-brand">Bangkok Sidewalk Accessibility Audit</p>
+        <p class="footer-meta">
+          50 districts · ~2,940 km of footpaths · ~20,200 crossings · ~2,600 stairways. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors (ODbL)</a>.
+        </p>
+      </div>
+      <p class="footer-note">
+        Built with open geospatial data. <a href="https://github.com/lelouchlynx/bangkok-sidewalk-accessibility" target="_blank" rel="noopener noreferrer">View project on GitHub</a>.
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    const DISTRICTS_GEOJSON = __DISTRICTS_GEOJSON__;
+    window.__WALKABLE_FW_DATA = window.__WALKABLE_FW_DATA || null;
+    const VERIFIED_WC_GEOJSON = __VERIFIED_WC_GEOJSON__;
+    const BIKE_SHARED_GEOJSON = __BIKE_SHARED_GEOJSON__;
+    const STAIRS_GEOJSON = __STAIRS_GEOJSON__;
+    const EVAL_SUMMARY = __EVAL_SUMMARY__;
+    const ERROR_AUDIT = __ERROR_AUDIT__;
+    const OD_ROUTES = __OD_ROUTES__;
+    const CV_GT_GEOJSON = __CV_GT_GEOJSON__;
+  </script>
+  <script>
+__JS_BUNDLE__
+  </script>
+</body>
+</html>
