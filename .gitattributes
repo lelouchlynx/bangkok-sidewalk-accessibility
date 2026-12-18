@@ -1,0 +1,4 @@
+# Exclude pipeline-generated HTML maps and JS vector bundles from GitHub language stats
+app/bangkok_accessibility_dashboard.html linguist-generated=true
+app/data/*.js linguist-generated=true
+reports/figures/*.html linguist-generated=true
