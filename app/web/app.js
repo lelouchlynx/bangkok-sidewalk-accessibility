@@ -323,7 +323,7 @@
 
     const lead = document.getElementById("heroLead");
     if (lead) {
-      lead.textContent = `We audited ~${totalFootKm.toLocaleString("en-US")} km of footpaths, ~${totalCrossings.toLocaleString("en-US")} crossings, and ~${totalStairs.toLocaleString("en-US")} stairways across all 50 districts. Even the highest-scoring neighborhoods lack basic curb-ramp and width records.`;
+      lead.textContent = `This audit covers ~${totalFootKm.toLocaleString("en-US")} km of footpaths, ~${totalCrossings.toLocaleString("en-US")} crossings, and ~${totalStairs.toLocaleString("en-US")} stairways across all 50 districts. Even the highest-scoring neighborhoods lack basic curb-ramp and width records.`;
     }
 
     const elWcKm = document.getElementById("findingWcKm");

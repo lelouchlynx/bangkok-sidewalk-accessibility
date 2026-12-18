@@ -1934,8 +1934,8 @@ body {
           </a>
         </li>
         <li>
-          <a href="#how-we-score">
-            <span class="nav-full">How We Score</span>
+          <a href="#scoring">
+            <span class="nav-full">How Scores Work</span>
             <span class="nav-short">Method</span>
           </a>
         </li>
@@ -1951,12 +1951,12 @@ body {
         Only 1.3% of Bangkok's mapped sidewalks are confirmed wheelchair-ready.
       </h1>
       <p class="hero-lead" id="heroLead">
-        We audited ~2,940 km of footpaths, ~20,200 crossings, and ~2,600 stairways across all 50 districts. Even the highest-scoring neighborhoods lack basic curb-ramp and width records.
+        This audit covers ~2,940 km of footpaths, ~20,200 crossings, and ~2,600 stairways across all 50 districts. Even the highest-scoring neighborhoods lack basic curb-ramp and width records.
       </p>
 
       <div class="hero-actions">
         <a href="#map-section" class="btn-primary">Explore the map</a>
-        <a href="#how-we-score" class="btn-secondary">How we score</a>
+        <a href="#scoring" class="btn-secondary">How scores work</a>
       </div>
 
       <div class="findings-grid" id="findingsGrid" aria-label="Key findings">
@@ -2258,7 +2258,7 @@ body {
       <div class="section-head">
         <h2 id="miss-title" class="section-title">Why This Matters &amp; What Maps Miss</h2>
         <p class="section-subtitle">
-          Even the best map of Bangkok leaves critical accessibility attributes blank. We separate confirmed facts from missing records and bike infrastructure.
+          Even the best map of Bangkok leaves critical accessibility attributes blank. Confirmed wheelchair infrastructure is kept separate from missing records and bike lanes.
         </p>
       </div>
 
@@ -2300,10 +2300,10 @@ body {
       </article>
     </section>
 
-    <!-- 6. How We Score Accordion -->
-    <section class="section container" id="how-we-score" aria-labelledby="method-title">
+    <!-- 6. How Scores Work Accordion -->
+    <section class="section container" id="scoring" aria-labelledby="method-title">
       <div class="section-head">
-        <h2 id="method-title" class="section-title">How We Score</h2>
+        <h2 id="method-title" class="section-title">How Scores Work</h2>
         <p class="section-subtitle">
           Every district receives a 0–100 score built from five weighted infrastructure checks and strict separation of unverified data.
         </p>
@@ -2704,7 +2704,7 @@ body {
 
     const lead = document.getElementById("heroLead");
     if (lead) {
-      lead.textContent = `We audited ~${totalFootKm.toLocaleString("en-US")} km of footpaths, ~${totalCrossings.toLocaleString("en-US")} crossings, and ~${totalStairs.toLocaleString("en-US")} stairways across all 50 districts. Even the highest-scoring neighborhoods lack basic curb-ramp and width records.`;
+      lead.textContent = `This audit covers ~${totalFootKm.toLocaleString("en-US")} km of footpaths, ~${totalCrossings.toLocaleString("en-US")} crossings, and ~${totalStairs.toLocaleString("en-US")} stairways across all 50 districts. Even the highest-scoring neighborhoods lack basic curb-ramp and width records.`;
     }
 
     const elWcKm = document.getElementById("findingWcKm");
