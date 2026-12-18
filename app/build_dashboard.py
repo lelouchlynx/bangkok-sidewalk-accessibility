@@ -24,6 +24,17 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 
+def _safe_inline_json_str(raw_json: str) -> str:
+    """Escape characters that could break out of an HTML <script> block."""
+    return (
+        raw_json.replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
 def _compact_geojson(gdf: gpd.GeoDataFrame, simplify_tol: float = 0.00005) -> str:
     """Return a compact, coordinate-rounded GeoJSON string for fast browser rendering."""
     if gdf.empty:
@@ -61,6 +72,10 @@ def build_interactive_dashboard_app(
         bk_fw = fw[fw["accessibility_evidence_class"] == "bicycle_shared_evidence"][
             ["feature_id", "target_type", "name", "surface", "bicycle", "cycleway", "geometry"]
         ].copy()
+    eval_summary_bike_km = float(eval_summary.get("bicycle_shared_evidence_km", 0.0))
+
+    # Extract Walkable Footways for lazy external loading (keeps HTML compact for web/mobile)
+    if not fw.empty and "accessibility_evidence_class" in fw.columns:
         wk_fw = fw[fw["accessibility_evidence_class"] == "walkable_unverified"][
             ["target_type", "name", "surface", "geometry"]
         ].copy()
@@ -90,9 +105,14 @@ def build_interactive_dashboard_app(
         cv_gt = generate_cv_ground_truth_geodataframe()
     cv_gt_geojson_str = _compact_geojson(cv_gt, simplify_tol=0.0)
 
-    summary_json_str = json.dumps(eval_summary, ensure_ascii=False)
-    error_json_str = json.dumps(error_audit, ensure_ascii=False)
-    routes_json_str = json.dumps(od_routes_payload, ensure_ascii=False)
+    summary_json_str = _safe_inline_json_str(json.dumps(eval_summary, ensure_ascii=False, allow_nan=False))
+    error_json_str = _safe_inline_json_str(json.dumps(error_audit, ensure_ascii=False, allow_nan=False))
+    routes_json_str = _safe_inline_json_str(json.dumps(od_routes_payload, ensure_ascii=False, allow_nan=False))
+    districts_geojson_str = _safe_inline_json_str(districts_geojson_str)
+    vc_geojson_str = _safe_inline_json_str(vc_geojson_str)
+    bk_geojson_str = _safe_inline_json_str(bk_geojson_str)
+    st_geojson_str = _safe_inline_json_str(st_geojson_str)
+    cv_gt_geojson_str = _safe_inline_json_str(cv_gt_geojson_str)
 
     html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -481,9 +501,9 @@ def build_interactive_dashboard_app(
         </div>
         <div class="layer-toggles">
           <label><input type="checkbox" id="toggleDistricts" checked /> 50 Districts Choropleth</label>
-          <label><input type="checkbox" id="toggleWalkable" checked /> Walkable Footways (Cyan)</label>
+          <label><input type="checkbox" id="toggleWalkable" /> Walkable Footways (Cyan, Lazy)</label>
           <label><input type="checkbox" id="toggleVerifiedWC" checked /> Verified Wheelchair (Blue)</label>
-          <label><input type="checkbox" id="toggleCvGt" checked /> CV &amp; Field Audits (Gold/Teal)</label>
+          <label><input type="checkbox" id="toggleCvGt" checked /> Field Audits (Gold/Teal)</label>
           <label><input type="checkbox" id="toggleBikeShared" checked /> Bicycle / Shared (Purple)</label>
           <label><input type="checkbox" id="toggleStairs" /> Stair Barriers (Red)</label>
           <label><input type="checkbox" id="toggleRoutes" checked /> Benchmark Routes</label>
@@ -521,6 +541,11 @@ def build_interactive_dashboard_app(
       <div class="card">
         <h2>Wheelchair vs. Ambulatory Route Planner</h2>
         <select id="routeSelect"></select>
+        <div style="display:flex;gap:6px;margin-top:6px;align-items:center;">
+          <button class="btn-action" id="btnPickRouteMode" type="button" style="flex:1;">Pick Map Points (A &rarr; B)</button>
+          <button class="btn-action" id="btnClearCustomRoute" type="button" style="background:#475569;">Reset</button>
+        </div>
+        <div id="customRouteHint" style="font-size:10.5px;color:var(--muted);margin-top:4px;">Live A&rarr;B routing uses <code>/api/route</code> when served via <code>app/server.py</code>.</div>
         <div class="route-box" id="routeSummaryBox"></div>
       </div>
     </div>
@@ -580,7 +605,7 @@ def build_interactive_dashboard_app(
         <div class="card">
           <h2>Verified Wheelchair vs. Bicycle Evidence</h2>
           <div class="guardrail-note">
-            <strong>Methodological Guardrail:</strong> Shared bicycle lanes (<code>bicycle=yes</code>, <code>cycleway=*</code>) and bicycle stair channels (<code>ramp:bicycle=yes</code>) are tracked as <em>supporting wheeled evidence</em> (<strong>536.46 km</strong>) and strictly separated from <strong>verified wheelchair-accessible</strong> infrastructure (<strong>1.22 km</strong>). Missing OSM tags remain <code>unknown</code>.
+            <strong>Methodological Guardrail:</strong> Shared bicycle lanes &amp; cycleways (<code>bicycle=yes</code>, <code>cycleway=*</code>) are evaluated independently in the <strong>Bicycle Mobility Score</strong> (<strong>{eval_summary_bike_km:,.2f} km</strong>) and strictly excluded from both the <strong>Wheelchair Accessibility Score</strong> (<strong>{eval_summary['verified_wheelchair_km']:,.2f} km</strong> verified) and dedicated cycleway wheelchair routing. Missing OSM tags remain <code>unknown</code>.
           </div>
           <div style="height: 175px; margin-top: 10px;">
             <canvas id="evidenceChart"></canvas>
@@ -602,7 +627,7 @@ def build_interactive_dashboard_app(
 
   <script>
     const DISTRICTS_GEOJSON = {districts_geojson_str};
-    const WALKABLE_FW_GEOJSON = {wk_geojson_str};
+    window.__WALKABLE_FW_DATA = window.__WALKABLE_FW_DATA || null;
     const VERIFIED_WC_GEOJSON = {vc_geojson_str};
     const BIKE_SHARED_GEOJSON = {bk_geojson_str};
     const STAIRS_GEOJSON = {st_geojson_str};
@@ -745,6 +770,15 @@ def build_interactive_dashboard_app(
       }}
     }};
 
+    function esc(val) {{
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }}
+
     function scoreColor(score) {{
       if (score >= 75) return "#059669";
       if (score >= 60) return "#10b981";
@@ -818,7 +852,54 @@ def build_interactive_dashboard_app(
     }});
 
     const districtLayerGroup = L.layerGroup().addTo(map);
-    const walkableLayerGroup = L.layerGroup().addTo(map);
+    const walkableLayerGroup = L.layerGroup();
+    let walkableRendered = false;
+    let walkableLoading = false;
+
+    function initWalkableLayer(geojsonData) {{
+      if (walkableRendered || !geojsonData) return;
+      L.geoJSON(geojsonData, {{
+        style: {{ color: "#0891b2", weight: 2.0, opacity: 0.72 }},
+        onEachFeature: (f, l) => l.bindTooltip(
+          `<b>Walkable Sidewalk / Footway</b>: ${{esc(f.properties.name || "Unnamed")}} (${{esc(f.properties.target_type)}}, surface=${{esc(f.properties.surface)}})`
+        )
+      }}).addTo(walkableLayerGroup);
+      walkableRendered = true;
+    }}
+
+    function ensureWalkableLayerLoaded() {{
+      if (walkableRendered) {{
+        map.addLayer(walkableLayerGroup);
+        return;
+      }}
+      if (window.__WALKABLE_FW_DATA) {{
+        initWalkableLayer(window.__WALKABLE_FW_DATA);
+        map.addLayer(walkableLayerGroup);
+        return;
+      }}
+      if (walkableLoading) return;
+      walkableLoading = true;
+      const hudEl = document.getElementById("mapHud");
+      if (hudEl) hudEl.textContent = "Loading lazy Walkable Footways vector layer...";
+      const s = document.createElement("script");
+      s.src = "data/walkable_footways.js";
+      s.onload = () => {{
+        walkableLoading = false;
+        if (window.__WALKABLE_FW_DATA) {{
+          initWalkableLayer(window.__WALKABLE_FW_DATA);
+          map.addLayer(walkableLayerGroup);
+          if (hudEl) hudEl.textContent = "Walkable Footways layer loaded.";
+        }}
+      }};
+      s.onerror = () => {{
+        walkableLoading = false;
+        const msg = window.location.protocol === "file:"
+          ? "Walkable Footways blocked or missing under file:// — run `python app/server.py --port 8080` and open http://127.0.0.1:8080/"
+          : "Could not load data/walkable_footways.js";
+        if (hudEl) hudEl.innerHTML = `<span style="color:#f59e0b;font-weight:600;">${{msg}}</span>`;
+      }};
+      document.head.appendChild(s);
+    }}
     const bikeSharedLayerGroup = L.layerGroup().addTo(map);
     const verifiedWCLayerGroup = L.layerGroup().addTo(map);
     const cvGtLayerGroup = L.layerGroup().addTo(map);
@@ -851,9 +932,9 @@ def build_interactive_dashboard_app(
         layer.on("mouseover", () => {{
           layer.setStyle({{ weight: 2.8, color: "#0284c7" }});
           mapHud.innerHTML = `
-            <div style="font-weight:700;color:#38bdf8;">#${{p.accessibility_rank}} ${{p.district_name_en}} (${{p.name}})</div>
-            <div>Score: <b>${{p.accessibility_score}} / 100</b> • ${{p.accessibility_grade}}</div>
-            <div style="color:#94a3b8;font-size:11px;">Footways: ${{p.footway_length_km}} km | Bike/Shared: ${{p.bicycle_shared_km}} km | Click to inspect</div>
+            <div style="font-weight:700;color:#38bdf8;">#${{esc(p.accessibility_rank)}} ${{esc(p.district_name_en)}} (${{esc(p.name)}})</div>
+            <div>Score: <b>${{esc(p.accessibility_score)}} / 100</b> • ${{esc(p.accessibility_grade)}}</div>
+            <div style="color:#94a3b8;font-size:11px;">Footways: ${{esc(p.footway_length_km)}} km | Bike/Shared: ${{esc(p.bicycle_shared_km)}} km | Click to inspect</div>
           `;
         }});
         layer.on("mouseout", () => {{
@@ -881,19 +962,13 @@ def build_interactive_dashboard_app(
       geojsonDistricts.eachLayer(l => l.setStyle({{ fillOpacity: eff }}));
     }});
 
-    // Walkable Sidewalks & Footways Layer (18,114 segments)
-    L.geoJSON(WALKABLE_FW_GEOJSON, {{
-      style: {{ color: "#0891b2", weight: 2.0, opacity: 0.72 }},
-      onEachFeature: (f, l) => l.bindTooltip(
-        `<b>Walkable Sidewalk / Footway</b>: ${{f.properties.name || "Unnamed"}} (${{f.properties.target_type}}, surface=${{f.properties.surface}})`
-      )
-    }}).addTo(walkableLayerGroup);
+    // Walkable Sidewalks & Footways Layer loaded lazily on toggle via data/walkable_footways.js
 
     // Bicycle / Shared Evidence Layer
     L.geoJSON(BIKE_SHARED_GEOJSON, {{
       style: {{ color: "#9333ea", weight: 3.0, opacity: 0.90 }},
       onEachFeature: (f, l) => l.bindTooltip(
-        `<b>Bicycle / Shared Evidence (Unverified WC)</b>: ${{f.properties.name || "Shared Path"}} (bicycle=${{f.properties.bicycle}})`
+        `<b>Bicycle / Shared Evidence (Unverified WC)</b>: ${{esc(f.properties.name || "Shared Path")}} (bicycle=${{esc(f.properties.bicycle)}})`
       )
     }}).addTo(bikeSharedLayerGroup);
 
@@ -901,7 +976,7 @@ def build_interactive_dashboard_app(
     L.geoJSON(VERIFIED_WC_GEOJSON, {{
       style: {{ color: "#0284c7", weight: 4.2, opacity: 0.98 }},
       onEachFeature: (f, l) => l.bindTooltip(
-        `<b>Verified Wheelchair Corridor</b>: ${{f.properties.name || "Accessible Path"}} (wheelchair=${{f.properties.wheelchair}}, width=${{f.properties.width_m || "N/A"}}m)`
+        `<b>Verified Wheelchair Corridor</b>: ${{esc(f.properties.name || "Accessible Path")}} (wheelchair=${{esc(f.properties.wheelchair)}}, width=${{esc(f.properties.width_m || "N/A")}}m)`
       )
     }}).addTo(verifiedWCLayerGroup);
 
@@ -909,7 +984,7 @@ def build_interactive_dashboard_app(
     L.geoJSON(STAIRS_GEOJSON, {{
       style: {{ color: "#dc2626", weight: 3.8, opacity: 0.92 }},
       onEachFeature: (f, l) => l.bindTooltip(
-        `<b>Stair Barrier (highway=steps)</b>: ${{f.properties.name || "Overpass/Steps"}} (steps=${{f.properties.step_count}}, ramp=${{f.properties.ramp}}, ramp:bicycle=${{f.properties.ramp_bicycle}})`
+        `<b>Stair Barrier (highway=steps)</b>: ${{esc(f.properties.name || "Overpass/Steps")}} (steps=${{esc(f.properties.step_count)}}, ramp=${{esc(f.properties.ramp)}}, ramp:bicycle=${{esc(f.properties.ramp_bicycle)}})`
       )
     }}).addTo(stairsLayerGroup);
 
@@ -938,16 +1013,22 @@ def build_interactive_dashboard_app(
         const p = f.properties;
         const icon = p.layer_type === "ground_truth_audit" ? "⭐ Ground-Truth Field Audit" : "👁️ CV Street Detection";
         l.bindTooltip(`
-          <b>${{icon}}</b>: ${{p.name || ""}}<br/>
-          <span>Status: <b>${{p.accessibility_status || "verified"}}</b> • Width: <b>${{p.width_m ? p.width_m + "m" : "N/A"}}</b> • Kerb: <b>${{p.kerb || "flush/lowered"}}</b></span><br/>
-          <span style="font-size:10.5px;color:#cbd5e1;">${{p.notes || ""}}</span>
+          <b>${{icon}}</b>: ${{esc(p.name || "")}}<br/>
+          <span>Status: <b>${{esc(p.accessibility_status || "verified")}}</b> • Width: <b>${{p.width_m ? esc(p.width_m) + "m" : "N/A"}}</b> • Kerb: <b>${{esc(p.kerb || "flush/lowered")}}</b></span><br/>
+          <span style="font-size:10.5px;color:#cbd5e1;">${{esc(p.notes || "")}}</span>
         `);
       }}
     }}).addTo(cvGtLayerGroup);
 
     // Layer checkbox toggles
     document.getElementById("toggleDistricts").addEventListener("change", e => e.target.checked ? map.addLayer(districtLayerGroup) : map.removeLayer(districtLayerGroup));
-    document.getElementById("toggleWalkable").addEventListener("change", e => e.target.checked ? map.addLayer(walkableLayerGroup) : map.removeLayer(walkableLayerGroup));
+    document.getElementById("toggleWalkable").addEventListener("change", e => {{
+      if (e.target.checked) {{
+        ensureWalkableLayerLoaded();
+      }} else {{
+        map.removeLayer(walkableLayerGroup);
+      }}
+    }});
     document.getElementById("toggleVerifiedWC").addEventListener("change", e => e.target.checked ? map.addLayer(verifiedWCLayerGroup) : map.removeLayer(verifiedWCLayerGroup));
     document.getElementById("toggleCvGt").addEventListener("change", e => e.target.checked ? map.addLayer(cvGtLayerGroup) : map.removeLayer(cvGtLayerGroup));
     document.getElementById("toggleBikeShared").addEventListener("change", e => e.target.checked ? map.addLayer(bikeSharedLayerGroup) : map.removeLayer(bikeSharedLayerGroup));
@@ -963,8 +1044,8 @@ def build_interactive_dashboard_app(
     }}
 
     function updateDistrictInspector(p) {{
-      document.getElementById("selTitle").innerHTML = `#${{p.accessibility_rank}} ${{p.district_name_en}} <span class="badge" style="background:${{scoreColor(p.accessibility_score)}};margin-left:6px;">${{p.accessibility_score}}</span>`;
-      document.getElementById("selSubtitle").textContent = `${{p.name}} • Area: ${{p.area_km2}} km² • ${{p.accessibility_grade}}`;
+      document.getElementById("selTitle").innerHTML = `#${{esc(p.accessibility_rank)}} ${{esc(p.district_name_en)}} <span class="badge" style="background:${{scoreColor(p.accessibility_score)}};margin-left:6px;">WC: ${{esc(p.accessibility_score)}}</span>`;
+      document.getElementById("selSubtitle").textContent = `${{p.name}} • Quadrant: ${{p.district_quadrant || "n/a"}} • Bike Mobility: ${{p.bicycle_mobility_score ?? "n/a"}} (#${{p.bicycle_mobility_rank ?? "?"}}/50)`;
 
       const hubInfo = DISTRICT_HUBS_INDEX[p.district_name_en];
       document.getElementById("selHubsRow").textContent = hubInfo ? `📍 Key Hubs: ${{hubInfo.label}}` : "";
@@ -980,15 +1061,15 @@ def build_interactive_dashboard_app(
         ["Road Sidewalk 'unknown'", `${{p.road_sidewalk_unknown}} (${{(p.road_sidewalk_unknown_ratio*100).toFixed(1)}}%)`]
       ];
       document.getElementById("selMetricsGrid").innerHTML = items.map(
-        ([k, v]) => `<div class="metric-box"><span>${{k}}</span><strong>${{v}}</strong></div>`
+        ([k, v]) => `<div class="metric-box"><span>${{esc(k)}}</span><strong>${{esc(v)}}</strong></div>`
       ).join("");
 
       const subscores = [
-        ["Sidewalk Coverage (30% weight)", p.subscore_coverage, "#38bdf8"],
+        ["Sidewalk Coverage (15% weight)", p.subscore_coverage, "#38bdf8"],
         ["Network Continuity (25% weight)", p.subscore_continuity, "#10b981"],
         ["Crossing Safety (20% weight)", p.subscore_crossings, "#f59e0b"],
-        ["Barrier-Free Index (15% weight)", p.subscore_barrier_free, "#f43f5e"],
-        ["Wheeled & Bike Support (10% weight)", p.subscore_wheeled_support, "#a855f7"]
+        ["Barrier-Free Index (20% weight)", p.subscore_barrier_free, "#f43f5e"],
+        ["Verified Wheelchair Quality (20% weight)", p.subscore_verified_wheelchair ?? 0, "#0284c7"]
       ];
       document.getElementById("selSubscoreBars").innerHTML = subscores.map(([label, val, col]) => `
         <div class="subscore-item">
@@ -1059,7 +1140,7 @@ def build_interactive_dashboard_app(
       if (filtered.length === 0) {{
         listEl.innerHTML = `
           <div style="padding:14px;text-align:center;color:var(--muted);font-size:12px;background:#0f172a;border-radius:8px;">
-            No district matched "<b>${{q}}</b>".<br/>
+            No district matched "<b>${{esc(q)}}</b>".<br/>
             <span style="font-size:11px;">Try searching a Khet or hub like <b>Bang Wa</b>, <b>Phasi Charoen</b>, <b>Hua Lamphong</b>, <b>Lumphini</b>, or <b>Silom</b>.</span>
           </div>
         `;
@@ -1069,18 +1150,25 @@ def build_interactive_dashboard_app(
       listEl.innerHTML = filtered.map(f => {{
         const p = f.properties;
         const hubMatch = getHubMatchForDistrict(p.district_name_en, q);
-        const focusArg = hubMatch && hubMatch.focusLatLon ? `[${{hubMatch.focusLatLon[0]}}, ${{hubMatch.focusLatLon[1]}}]` : "null";
+        const focusAttr = hubMatch && hubMatch.focusLatLon ? esc(JSON.stringify(hubMatch.focusLatLon)) : "";
         const isActive = selectedDistrictName === p.district_name_en ? "active" : "";
-        return `<div class="district-item ${{isActive}}" data-name="${{p.district_name_en}}" onclick="selectDistrict('${{p.district_name_en.replace(/'/g, "\\'")}}', true, ${{focusArg}})">
+        return `<div class="district-item ${{isActive}}" data-name="${{esc(p.district_name_en)}}" data-focus="${{focusAttr}}">
           <div>
-            <div class="d-title">#${{p.accessibility_rank}} ${{p.district_name_en}}</div>
-            <div class="d-sub">${{p.name}} • ${{p.footway_length_km}} km footways • Bike: ${{p.bicycle_shared_km}} km</div>
-            ${{hubMatch ? `<span class="d-match">📍 ${{hubMatch.label}}</span>` : ""}}
+            <div class="d-title">#${{esc(p.accessibility_rank)}} ${{esc(p.district_name_en)}}</div>
+            <div class="d-sub">${{esc(p.name)}} • ${{esc(p.footway_length_km)}} km footways • Bike: ${{esc(p.bicycle_shared_km)}} km</div>
+            ${{hubMatch ? `<span class="d-match">📍 ${{esc(hubMatch.label)}}</span>` : ""}}
           </div>
-          <span class="badge" style="background:${{scoreColor(p.accessibility_score)}}">${{p.accessibility_score}}</span>
+          <span class="badge" style="background:${{scoreColor(p.accessibility_score)}}">${{esc(p.accessibility_score)}}</span>
         </div>`;
       }}).join("");
     }}
+
+    document.getElementById("districtList").addEventListener("click", (e) => {{
+      const item = e.target.closest(".district-item");
+      if (!item) return;
+      const focusVal = item.dataset.focus ? JSON.parse(item.dataset.focus) : null;
+      selectDistrict(item.dataset.name, true, focusVal);
+    }});
 
     function quickSearch(term) {{
       const input = document.getElementById("searchDistrict");
@@ -1107,8 +1195,96 @@ def build_interactive_dashboard_app(
     renderDistrictList();
 
     // Populate OD Route Selector
+    // Live Click-to-Route Anywhere (A -> B via /api/route when served with app/server.py)
+    const customRouteLayer = L.layerGroup().addTo(map);
+    let pickMode = false;
+    let pickPoints = [];
+    const pickBtn = document.getElementById("btnPickRouteMode");
+    const clearPickBtn = document.getElementById("btnClearCustomRoute");
+    const pickHintEl = document.getElementById("customRouteHint");
+    if (window.location.protocol === "file:" && pickHintEl) {{
+      pickHintEl.innerHTML = "<span style='color:#f59e0b;'>Static <code>file://</code> preview: Walkable Footways lazy layer &amp; live A&rarr;B routing require <code>python app/server.py --port 8080</code> (Option 2).</span>";
+    }}
+
+    function resetCustomRoute() {{
+      pickPoints = [];
+      pickMode = false;
+      customRouteLayer.clearLayers();
+      if (pickBtn) pickBtn.textContent = "Pick Map Points (A → B)";
+      if (pickHintEl) pickHintEl.innerHTML = "Live A&rarr;B routing uses <code>/api/route</code> when served via <code>app/server.py</code>.";
+    }}
+
+    if (pickBtn) {{
+      pickBtn.addEventListener("click", () => {{
+        if (window.location.protocol === "file:") {{
+          if (pickHintEl) pickHintEl.innerHTML = "<span style='color:#f59e0b;'>Offline <code>file://</code> mode: run <code>python app/server.py</code> &amp; open <code>http://127.0.0.1:8080/</code> for live A&rarr;B routing.</span>";
+          return;
+        }}
+        pickPoints = [];
+        pickMode = true;
+        customRouteLayer.clearLayers();
+        pickBtn.textContent = "Click Origin (A) on Map...";
+        if (pickHintEl) pickHintEl.textContent = "Step 1/2: Click anywhere on the Bangkok map to set Origin (A).";
+      }});
+    }}
+    if (clearPickBtn) clearPickBtn.addEventListener("click", resetCustomRoute);
+
+    map.on("click", async (ev) => {{
+      if (!pickMode) return;
+      const lat = ev.latlng.lat.toFixed(6);
+      const lon = ev.latlng.lng.toFixed(6);
+      pickPoints.push([parseFloat(lat), parseFloat(lon)]);
+      L.circleMarker([parseFloat(lat), parseFloat(lon)], {{
+        radius: 6, color: "#fff", weight: 2,
+        fillColor: pickPoints.length === 1 ? "#10b981" : "#f43f5e", fillOpacity: 0.95
+      }}).bindTooltip(pickPoints.length === 1 ? "Origin (A)" : "Destination (B)").addTo(customRouteLayer);
+
+      if (pickPoints.length === 1) {{
+        if (pickBtn) pickBtn.textContent = "Click Destination (B)...";
+        if (pickHintEl) pickHintEl.textContent = `Origin set (${{lat}}, ${{lon}}). Step 2/2: Click Destination (B).`;
+        return;
+      }}
+      pickMode = false;
+      if (pickBtn) pickBtn.textContent = "Computing Live Route...";
+      const [o, d] = pickPoints;
+      const box = document.getElementById("routeSummaryBox");
+      if (box) box.innerHTML = "Querying <code>/api/route</code> across citywide pedestrian &amp; wheelchair graph...";
+      try {{
+        const resp = await fetch(`/api/route?orig=${{o[0]}},${{o[1]}}&dest=${{d[0]}},${{d[1]}}`);
+        const r = await resp.json();
+        if (!resp.ok) throw new Error(r.error || "API error");
+        if (r.ambulatory && r.ambulatory.coords_segments) {{
+          r.ambulatory.coords_segments.forEach(seg => L.polyline(seg, {{ color: "#94a3b8", weight: 4, dashArray: "6,6", opacity: 0.85 }}).addTo(customRouteLayer));
+        }}
+        if (r.wheelchair && r.wheelchair.coords_segments) {{
+          r.wheelchair.coords_segments.forEach(seg => L.polyline(seg, {{ color: "#0ea5e9", weight: 5, opacity: 0.95 }}).addTo(customRouteLayer));
+        }}
+        const ambReachable = Boolean(r.reachable_ambulatory ?? (r.ambulatory && r.ambulatory.reachable));
+        const wcReachable = Boolean(r.reachable_wheelchair ?? (r.wheelchair && r.wheelchair.reachable));
+        const ambDist = ambReachable && r.ambulatory ? `${{r.ambulatory.distance_m}} m (stairs: ${{r.ambulatory.stairs_traversed ?? 0}})` : "Unreachable";
+        const wcDist = wcReachable && r.wheelchair ? `${{r.wheelchair.distance_m}} m` : "Blocked / Disconnected";
+        const detour = wcReachable && r.detour_ratio ? `${{r.detour_ratio}}x (+${{r.detour_extra_m ?? 0}}m)` : "N/A";
+        const snapA = r.snap_distance_origin_m ?? r.origin_snap_m ?? "?";
+        const snapB = r.snap_distance_dest_m ?? r.dest_snap_m ?? "?";
+        if (box) {{
+          box.innerHTML = `
+            <div><strong>Live Custom Route (A &rarr; B)</strong></div>
+            <div>Ambulatory Shortest: <strong>${{esc(ambDist)}}</strong></div>
+            <div>Wheelchair Barrier-Free: <strong style="color:#38bdf8;">${{esc(wcDist)}}</strong> (Detour: ${{esc(detour)}})</div>
+            <div><strong>Stairs Avoided:</strong> ${{esc(r.stairs_avoided ?? 0)}}</div>
+            <div style="font-size:10px;color:var(--muted);">Snap A: ${{esc(snapA)}}m • Snap B: ${{esc(snapB)}}m</div>
+          `;
+        }}
+        if (pickHintEl) pickHintEl.textContent = "Live route computed! Click 'Pick Map Points' for another pair.";
+      }} catch (err) {{
+        if (box) box.innerHTML = `<span style="color:#f43f5e;">Live route failed: ${{esc(err.message)}}</span>`;
+      }} finally {{
+        if (pickBtn) pickBtn.textContent = "Pick Map Points (A → B)";
+      }}
+    }});
+
     const routeSelect = document.getElementById("routeSelect");
-    routeSelect.innerHTML = OD_ROUTES.map((r, idx) => `<option value="${{idx}}">${{r.od_id}}: ${{r.name}}</option>`).join("");
+    routeSelect.innerHTML = OD_ROUTES.map((r, idx) => `<option value="${{idx}}">${{esc(r.od_id)}}: ${{esc(r.name)}}</option>`).join("");
 
     function renderSelectedRoute(idx, panToRoute = false) {{
       routesLayerGroup.clearLayers();
@@ -1137,11 +1313,11 @@ def build_interactive_dashboard_app(
 
       if (r.origin_latlon) {{
         L.circleMarker(r.origin_latlon, {{ radius: 6, color: "#10b981", fillColor: "#10b981", fillOpacity: 1 }})
-          .bindTooltip("Origin: " + r.name.split("->")[0]).addTo(routesLayerGroup);
+          .bindTooltip("Origin: " + esc(r.name.split("->")[0])).addTo(routesLayerGroup);
       }}
       if (r.dest_latlon) {{
         L.circleMarker(r.dest_latlon, {{ radius: 6, color: "#ef4444", fillColor: "#ef4444", fillOpacity: 1 }})
-          .bindTooltip("Destination: " + (r.name.split("->")[1] || "")).addTo(routesLayerGroup);
+          .bindTooltip("Destination: " + esc(r.name.split("->")[1] || "")).addTo(routesLayerGroup);
       }}
 
       document.getElementById("routeSummaryBox").innerHTML = `
@@ -1217,6 +1393,11 @@ def build_interactive_dashboard_app(
 </body>
 </html>
 """
+    walkable_js_path = output_html_path.parent / "data" / "walkable_footways.js"
+    walkable_js_path.parent.mkdir(parents=True, exist_ok=True)
+    walkable_js_path.write_text(f"window.__WALKABLE_FW_DATA = {wk_geojson_str};\n", encoding="utf-8")
+    logger.info("Exported lazy walkable vector bundle: %s", walkable_js_path)
+
     output_html_path.write_text(html, encoding="utf-8")
     logger.info("Built interactive Bangkok 50-district analytics app at %s (%d bytes)", output_html_path, output_html_path.stat().st_size)
     return output_html_path

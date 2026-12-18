@@ -8,6 +8,7 @@ and accessibility barriers (e.g., stairs).
 
 from __future__ import annotations
 
+import html
 import logging
 from pathlib import Path
 from typing import Dict, Optional
@@ -204,10 +205,10 @@ def create_interactive_map(
             popup_html = f"""
             <div style="font-family: sans-serif; font-size: 12px; min-width: 150px;">
                 <b>Pedestrian Crossing</b><br>
-                Type: <b>{crossing_type}</b><br>
-                Signals: <b>{signals}</b><br>
-                Tactile: <b>{row.get('tactile_paving', 'unknown')}</b><br>
-                Kerb: <b>{row.get('kerb', 'unknown')}</b>
+                Type: <b>{html.escape(crossing_type)}</b><br>
+                Signals: <b>{html.escape(signals)}</b><br>
+                Tactile: <b>{html.escape(str(row.get('tactile_paving', 'unknown')))}</b><br>
+                Kerb: <b>{html.escape(str(row.get('kerb', 'unknown')))}</b>
             </div>
             """
 

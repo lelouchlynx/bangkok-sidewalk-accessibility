@@ -115,27 +115,33 @@ def create_bangkok_districts_interactive_map(
                     "name",
                     "accessibility_score",
                     "accessibility_grade",
+                    "bicycle_mobility_score",
+                    "bicycle_mobility_rank",
                     "data_confidence_score",
+                    "district_quadrant",
                     "footway_length_km",
                     "verified_wheelchair_km",
                     "bicycle_shared_km",
                     "crossing_count",
                     "stair_segments",
-                    "road_sidewalk_yes_ratio",
+                    "arterial_sidewalk_yes_ratio",
                 ],
                 aliases=[
                     "Bangkok Rank (#/50):",
                     "District (EN):",
                     "District (TH):",
-                    "Accessibility Score (0-100):",
-                    "Grade:",
+                    "Wheelchair Score (0-100):",
+                    "Wheelchair Grade:",
+                    "Bicycle Mobility Score (0-100):",
+                    "Bicycle Rank (#/50):",
                     "Data Confidence (0-100):",
+                    "2D Quadrant:",
                     "Footway Network (km):",
                     "Verified Wheelchair (km):",
                     "Bicycle/Shared Evidence (km):",
                     "Pedestrian Crossings:",
                     "Stair Barriers:",
-                    "Roads with Sidewalk Ratio:",
+                    "Arterial Sidewalk Coverage Ratio:",
                 ],
                 localize=True,
             ),
@@ -271,7 +277,7 @@ def create_bangkok_choropleth_static_map(
         legend=True,
         legend_kwds={"label": "Accessibility Intelligence Score (0–100)", "shrink": 0.72},
     )
-    ax1.set_title("A. Sidewalk Accessibility Score across 50 Bangkok Districts", fontsize=12, fontweight="bold", pad=10)
+    ax1.set_title("A. Wheelchair Accessibility Score across 50 Bangkok Districts", fontsize=12, fontweight="bold", pad=10)
     ax1.set_xlabel("Longitude (°E)", fontsize=9)
     ax1.set_ylabel("Latitude (°N)", fontsize=9)
     ax1.grid(True, linestyle=":", alpha=0.4)
