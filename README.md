@@ -4,6 +4,8 @@
 
 **Only 1.3% of Bangkok's mapped sidewalks are confirmed wheelchair-ready.** This project audits ~2,940 km of footpaths, ~20,200 street crossings, and ~2,600 stairways across all 50 Bangkok districts (~1,570 km²), plus a finer-grained pilot in Khwaeng Lumphini (~3.4 km²). Using OpenStreetMap data, Street View spot checks, and step-free pedestrian routing, it highlights which districts are easiest to navigate, where missing map records hide barriers, and how a single stairway can turn a short crossing into a long detour.
 
+> **Coming soon:** Currently live with OpenStreetMap data for all 50 districts (+ Lumphini pilot) and 2 Chinatown Street View checks. Still missing and queued next: **Traffy Fondue city complaints** (`0` downloaded), **180-point Street View accuracy check** (`0/180` in `experiments/validation_sample_template.csv`), and **Mapillary street photos + computer vision models** (`0` photos, `0` labeled, `0` trained models) to fill Bangkok's ~98–99% OSM width, curb-ramp, and tactile-paving tag gap.
+
 <p align="center">
   <img src="reports/figures/bangkok_50_districts_choropleth.png" alt="Bangkok 50-district accessibility and map detail overview" width="49%" />
   <img src="reports/figures/bangkok_district_rankings_chart.png" alt="Bangkok 50-district accessibility rankings" width="49%" />
