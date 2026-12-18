@@ -256,8 +256,12 @@ class TestComputerVisionAndGroundTruthFusion:
         assert fw.loc[0, "wheelchair_evidence_source"] == "ground_truth_audit"
 
     def test_cv_ground_truth_geodataframe_generation(self) -> None:
-        gdf_cv_gt = generate_cv_ground_truth_geodataframe()
-        assert not gdf_cv_gt.empty
+        gdf_prod = generate_cv_ground_truth_geodataframe()
+        assert not gdf_prod.empty
+        assert "ground_truth_audit" in gdf_prod["layer_type"].values
+        assert "cv_street_detection" not in gdf_prod["layer_type"].values
+
+        gdf_cv_gt = generate_cv_ground_truth_geodataframe(include_prototype_cv=True)
         assert "ground_truth_audit" in gdf_cv_gt["layer_type"].values
         assert "cv_street_detection" in gdf_cv_gt["layer_type"].values
         # Ensure Yaowaphanit Road is included
