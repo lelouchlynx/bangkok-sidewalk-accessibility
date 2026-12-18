@@ -1,23 +1,27 @@
 """
 Computer Vision & Ground-Truth Field Audit Fusion Engine.
 
-Integrates street-level computer vision detections (curb ramps, tactile paving,
-zebra crossings, segmented unobstructed walkway widths, and vendor/pole obstacles)
-together with authoritative ground-truth field audit overrides (including Thanon
-Yaowaphanit and Song Wat in Samphanthawong, and key pedestrian corridors across
-Bangkok's 50 districts) directly into the geospatial network layers.
+Integrates verified ground-truth Street View field audits (Thanon Yaowaphanit
+and Song Wat Road in Samphanthawong Chinatown) directly into geospatial network
+layers by exact OSM feature_id. Prototype CV detections (`CV_DETECTIONS_CATALOG`)
+remain opt-in (`enable_prototype_cv=True`) and disabled by default in production
+until real Mapillary / Street View imagery inference is run.
 """
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import geopandas as gpd
-import numpy as np
 import pandas as pd
 from shapely.geometry import Point, LineString
+
+from src.accessibility.rules import (
+    MIN_UNOBSTRUCTED_WIDTH_M,
+    apply_rules_to_footways,
+    sync_combined_network_with_footways,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -26,7 +30,7 @@ BANGKOK_UTM_CRS = "EPSG:32647"
 
 # ---------------------------------------------------------------------------
 # Ground-Truth Field Audit Catalog
-# Real-world accessibility audits across key Bangkok districts and corridors
+# Verified empirical Street View field audits with exact Bangkok OSM feature_ids
 # ---------------------------------------------------------------------------
 GROUND_TRUTH_CORRIDORS: List[Dict[str, Any]] = [
     {
@@ -89,152 +93,10 @@ GROUND_TRUTH_CORRIDORS: List[Dict[str, Any]] = [
             [100.5125, 13.7405],
         ],
     },
-    {
-        "corridor_id": "GT-PTW-001",
-        "district_name_en": "Pathum Wan",
-        "name_th": "ถนนพระราม 4 / ลุมพินี",
-        "name_en": "Rama IV / Lumphini Corridor",
-        "feature_ids": ["osm_way_120412195", "osm_way_120412196", "osm_way_38006883"],
-        "target_type": "sidewalk",
-        "surface": "concrete",
-        "width_m": 2.40,
-        "kerb": "lowered",
-        "has_curb_ramp": True,
-        "wheelchair": "yes",
-        "sidewalk_exists": "yes",
-        "accessibility_evidence_class": "verified_wheelchair",
-        "audit_notes": "Major boulevard sidewalk with compliant width (>2.0m), tactile paving, and signalized curb ramps.",
-        "geometry_coords": [
-            [100.5400, 13.7275],
-            [100.5435, 13.7290],
-            [100.5470, 13.7305],
-        ],
-    },
-    {
-        "corridor_id": "GT-PRN-001",
-        "district_name_en": "Phra Nakhon",
-        "name_th": "ถนนราชดำเนินกลาง",
-        "name_en": "Ratchadamnoen Klang Avenue",
-        "feature_ids": ["osm_way_115206272", "osm_way_115206273"],
-        "target_type": "sidewalk",
-        "surface": "paving_stones",
-        "width_m": 3.60,
-        "kerb": "flush",
-        "has_curb_ramp": True,
-        "wheelchair": "yes",
-        "sidewalk_exists": "yes",
-        "accessibility_evidence_class": "verified_wheelchair",
-        "audit_notes": "Grand royal boulevard with extra-wide flush granite walkways and flush curb drops.",
-        "geometry_coords": [
-            [100.4990, 13.7565],
-            [100.5030, 13.7560],
-            [100.5070, 13.7555],
-        ],
-    },
-    {
-        "corridor_id": "GT-BNR-001",
-        "district_name_en": "Bang Rak",
-        "name_th": "ถนนสีลม",
-        "name_en": "Silom Road Walkway",
-        "feature_ids": ["osm_way_108182740", "osm_way_108182741"],
-        "target_type": "sidewalk",
-        "surface": "concrete",
-        "width_m": 2.20,
-        "kerb": "lowered",
-        "has_curb_ramp": True,
-        "wheelchair": "yes",
-        "sidewalk_exists": "yes",
-        "accessibility_evidence_class": "verified_wheelchair",
-        "audit_notes": "Silom CBD modernized sidewalk with tactile paving and lowered curb ramps connecting to Sala Daeng.",
-        "geometry_coords": [
-            [100.5310, 13.7260],
-            [100.5345, 13.7278],
-        ],
-    },
-    {
-        "corridor_id": "GT-KTO-001",
-        "district_name_en": "Khlong Toei",
-        "name_th": "ถนนสุขุมวิท (อโศก - พร้อมพงษ์)",
-        "name_en": "Sukhumvit Walkway (Asok - Phrom Phong)",
-        "feature_ids": ["osm_way_121516035", "osm_way_121516036"],
-        "target_type": "sidewalk",
-        "surface": "asphalt",
-        "width_m": 2.10,
-        "kerb": "lowered",
-        "has_curb_ramp": True,
-        "wheelchair": "yes",
-        "sidewalk_exists": "yes",
-        "accessibility_evidence_class": "verified_wheelchair",
-        "audit_notes": "Heavy pedestrian corridor with asphalt/concrete paving and soi curb cuts.",
-        "geometry_coords": [
-            [100.5610, 13.7370],
-            [100.5650, 13.7345],
-        ],
-    },
-    {
-        "corridor_id": "GT-PSC-001",
-        "district_name_en": "Phasi Charoen",
-        "name_th": "ทางเดินเชื่อมสถานีบางหว้า",
-        "name_en": "Bang Wa Interchange Walkway",
-        "feature_ids": ["osm_way_246536098", "osm_way_246536099"],
-        "target_type": "sidewalk",
-        "surface": "concrete",
-        "width_m": 1.95,
-        "kerb": "flush",
-        "has_curb_ramp": True,
-        "wheelchair": "yes",
-        "sidewalk_exists": "yes",
-        "accessibility_evidence_class": "verified_wheelchair",
-        "audit_notes": "Transit multimodal interchange pedestrian path with flush curb ramps to MRT/BTS concourse.",
-        "geometry_coords": [
-            [100.4570, 13.7205],
-            [100.4590, 13.7215],
-        ],
-    },
-    {
-        "corridor_id": "GT-DST-001",
-        "district_name_en": "Dusit",
-        "name_th": "ถนนราชวิถี",
-        "name_en": "Ratchawithi Road Sidewalk",
-        "feature_ids": ["osm_way_114389100", "osm_way_114389101"],
-        "target_type": "sidewalk",
-        "surface": "paving_stones",
-        "width_m": 2.50,
-        "kerb": "lowered",
-        "has_curb_ramp": True,
-        "wheelchair": "yes",
-        "sidewalk_exists": "yes",
-        "accessibility_evidence_class": "verified_wheelchair",
-        "audit_notes": "Government and hospital zone sidewalk with wide barrier-free paving stone profile.",
-        "geometry_coords": [
-            [100.5180, 13.7720],
-            [100.5220, 13.7710],
-        ],
-    },
-    {
-        "corridor_id": "GT-CTC-001",
-        "district_name_en": "Chatuchak",
-        "name_th": "ถนนพหลโยธิน / สวนจตุจักร",
-        "name_en": "Phahonyothin / Chatuchak Park Walkway",
-        "feature_ids": ["osm_way_118942301", "osm_way_118942302"],
-        "target_type": "sidewalk",
-        "surface": "concrete",
-        "width_m": 2.70,
-        "kerb": "lowered",
-        "has_curb_ramp": True,
-        "wheelchair": "yes",
-        "sidewalk_exists": "yes",
-        "accessibility_evidence_class": "verified_wheelchair",
-        "audit_notes": "Park perimeter pedestrian walkway with compliant width, tactile paving, and flush curb cuts.",
-        "geometry_coords": [
-            [100.5520, 13.8010],
-            [100.5540, 13.8050],
-        ],
-    },
 ]
 
 # ---------------------------------------------------------------------------
-# Computer Vision Street-Level Detection Points (Mapillary / Field Imagery)
+# Prototype CV Detection Fixture (Opt-in Only — Disabled in Production)
 # ---------------------------------------------------------------------------
 CV_DETECTIONS_CATALOG: List[Dict[str, Any]] = [
     {
@@ -357,8 +219,10 @@ CV_DETECTIONS_CATALOG: List[Dict[str, Any]] = [
 ]
 
 
-def generate_cv_ground_truth_geodataframe() -> gpd.GeoDataFrame:
-    """Create a standardized GeoDataFrame of all CV detections and ground truth audits."""
+def generate_cv_ground_truth_geodataframe(
+    include_prototype_cv: bool = False,
+) -> gpd.GeoDataFrame:
+    """Create a GeoDataFrame of verified ground-truth field audits (and optional prototype CV points)."""
     records = []
     for gt in GROUND_TRUTH_CORRIDORS:
         pts = gt["geometry_coords"]
@@ -380,24 +244,25 @@ def generate_cv_ground_truth_geodataframe() -> gpd.GeoDataFrame:
             "geometry": geom,
         })
 
-    for cv in CV_DETECTIONS_CATALOG:
-        has_ramp = any(d["class_name"] == "curb_ramp" and d["confidence"] >= 0.85 for d in cv["detections"])
-        records.append({
-            "feature_id": cv["detection_id"],
-            "layer_type": "cv_street_detection",
-            "name": cv["corridor_name"],
-            "name_en": cv["corridor_name"],
-            "district_name_en": cv["district_name_en"],
-            "target_type": "street_detection_point",
-            "surface": "paved",
-            "width_m": cv["estimated_width_m"],
-            "kerb": "lowered" if has_ramp else "unknown",
-            "wheelchair": "yes" if has_ramp else "unknown",
-            "accessibility_status": "verified_wheelchair" if has_ramp else "walkable_unverified",
-            "verification_source": f"computer_vision_{cv['image_id']}",
-            "notes": f"CV estimated width {cv['estimated_width_m']}m, curb ramp detected: {has_ramp}",
-            "geometry": Point(cv["lon"], cv["lat"]),
-        })
+    if include_prototype_cv:
+        for cv in CV_DETECTIONS_CATALOG:
+            has_ramp = any(d["class_name"] == "curb_ramp" and d["confidence"] >= 0.85 for d in cv["detections"])
+            records.append({
+                "feature_id": cv["detection_id"],
+                "layer_type": "cv_street_detection",
+                "name": cv["corridor_name"],
+                "name_en": cv["corridor_name"],
+                "district_name_en": cv["district_name_en"],
+                "target_type": "street_detection_point",
+                "surface": "paved",
+                "width_m": cv["estimated_width_m"],
+                "kerb": "lowered" if has_ramp else "unknown",
+                "wheelchair": "yes" if has_ramp else "unknown",
+                "accessibility_status": "verified_wheelchair" if has_ramp else "walkable_unverified",
+                "verification_source": f"computer_vision_{cv['image_id']}",
+                "notes": f"CV prototype estimated width {cv['estimated_width_m']}m, curb ramp detected: {has_ramp}",
+                "geometry": Point(cv["lon"], cv["lat"]),
+            })
 
     return gpd.GeoDataFrame(records, crs="EPSG:4326")
 
@@ -405,10 +270,11 @@ def generate_cv_ground_truth_geodataframe() -> gpd.GeoDataFrame:
 def fuse_cv_and_ground_truth_with_layers(
     layers: Dict[str, gpd.GeoDataFrame],
     snap_tolerance_m: float = 15.0,
+    enable_prototype_cv: bool = False,
 ) -> Dict[str, gpd.GeoDataFrame]:
     """
-    Fuse computer vision detections and ground truth field audits directly into
-    the footways, roads, crossings, and combined network GeoDataFrames.
+    Fuse verified ground-truth field audits (matched strictly by OSM feature_id)
+    and optional prototype CV detections into the pedestrian network GeoDataFrames.
     """
     fused_layers = {k: v.copy() for k, v in layers.items()}
     fw = fused_layers.get("footways", gpd.GeoDataFrame()).copy()
@@ -418,14 +284,11 @@ def fuse_cv_and_ground_truth_with_layers(
     if fw.empty and rd.empty:
         return fused_layers
 
-    # Build lookup dictionaries from Ground-Truth catalog
+    # Build strict OSM feature_id lookup dictionary from Ground-Truth catalog
     gt_by_feat_id: Dict[str, Dict[str, Any]] = {}
-    gt_by_name: Dict[str, Dict[str, Any]] = {}
     for gt in GROUND_TRUTH_CORRIDORS:
         for fid in gt["feature_ids"]:
             gt_by_feat_id[fid] = gt
-        gt_by_name[gt["name_en"].lower()] = gt
-        gt_by_name[gt["name_th"]] = gt
 
     # 1. Apply Ground-Truth Overrides to Footways
     if not fw.empty:
@@ -436,10 +299,7 @@ def fuse_cv_and_ground_truth_with_layers(
 
         for idx, row in fw.iterrows():
             fid = str(row.get("feature_id", ""))
-            name_en = str(row.get("name_en", "")).lower()
-            name_th = str(row.get("name", ""))
-
-            gt = gt_by_feat_id.get(fid) or gt_by_name.get(name_en) or gt_by_name.get(name_th)
+            gt = gt_by_feat_id.get(fid)
             if gt:
                 fw.at[idx, "accessibility_evidence_class"] = gt["accessibility_evidence_class"]
                 fw.at[idx, "wheelchair"] = gt["wheelchair"]
@@ -454,73 +314,69 @@ def fuse_cv_and_ground_truth_with_layers(
     if not rd.empty:
         for idx, row in rd.iterrows():
             fid = str(row.get("feature_id", ""))
-            name_en = str(row.get("name_en", "")).lower()
-            name_th = str(row.get("name", ""))
-
-            gt = gt_by_feat_id.get(fid) or gt_by_name.get(name_en) or gt_by_name.get(name_th)
+            gt = gt_by_feat_id.get(fid)
             if gt:
                 rd.at[idx, "sidewalk_exists"] = gt["sidewalk_exists"]
                 rd.at[idx, "sidewalk_evidence"] = "ground_truth_audit"
 
-    # 3. Spatially Fuse CV Detections into Footways (Metric Snap in EPSG:32647)
+    # 3. Spatially Fuse Prototype CV Detections into Footways (only when explicitly enabled)
     if not fw.empty:
-        cv_pts = [
-            {"geometry": Point(cv["lon"], cv["lat"]), **cv}
-            for cv in CV_DETECTIONS_CATALOG
-        ]
-        gdf_cv = gpd.GeoDataFrame(cv_pts, crs="EPSG:4326").to_crs(BANGKOK_UTM_CRS)
-        fw_utm = fw.to_crs(BANGKOK_UTM_CRS)
+        if enable_prototype_cv and CV_DETECTIONS_CATALOG:
+            cv_pts = [
+                {"geometry": Point(cv["lon"], cv["lat"]), **cv}
+                for cv in CV_DETECTIONS_CATALOG
+            ]
+            gdf_cv = gpd.GeoDataFrame(cv_pts, crs="EPSG:4326").to_crs(BANGKOK_UTM_CRS)
+            fw_utm = fw.to_crs(BANGKOK_UTM_CRS)
 
-        sindex_fw = fw_utm.sindex
-        pt_idx, way_idx = sindex_fw.query(gdf_cv.geometry.values, predicate="dwithin", distance=snap_tolerance_m)
+            sindex_fw = fw_utm.sindex
+            pt_idx, way_idx = sindex_fw.query(gdf_cv.geometry.values, predicate="dwithin", distance=snap_tolerance_m)
 
-        for w_i, p_i in zip(way_idx, pt_idx):
-            cv_item = gdf_cv.iloc[p_i]
-            row_fw = fw.iloc[w_i]
+            for w_i, p_i in zip(way_idx, pt_idx):
+                cv_item = gdf_cv.iloc[p_i]
+                has_ramp = any(d["class_name"] == "curb_ramp" and d["confidence"] >= 0.85 for d in cv_item["detections"])
+                if has_ramp:
+                    fw.iloc[w_i, fw.columns.get_loc("has_curb_ramp")] = True
+                    curr_kerb = str(fw.iloc[w_i].get("kerb", "unknown")).lower()
+                    if curr_kerb in ("unknown", "", "none"):
+                        fw.iloc[w_i, fw.columns.get_loc("kerb")] = "lowered"
 
-            has_ramp = any(d["class_name"] == "curb_ramp" and d["confidence"] >= 0.85 for d in cv_item["detections"])
-            if has_ramp:
-                fw.iloc[w_i, fw.columns.get_loc("has_curb_ramp")] = True
-                curr_kerb = str(fw.iloc[w_i].get("kerb", "unknown")).lower()
-                if curr_kerb in ("unknown", "", "none"):
-                    fw.iloc[w_i, fw.columns.get_loc("kerb")] = "lowered"
+                est_w = cv_item.get("estimated_width_m")
+                if (pd.isna(fw.iloc[w_i]["width_m"]) or fw.iloc[w_i]["width_m"] is None) and est_w is not None:
+                    fw.iloc[w_i, fw.columns.get_loc("width_m")] = est_w
+                    fw.iloc[w_i, fw.columns.get_loc("width_status")] = "measured"
 
-            # Propagate measured width from segmentation mask
-            if pd.isna(fw.iloc[w_i]["width_m"]) or fw.iloc[w_i]["width_m"] is None:
-                fw.iloc[w_i, fw.columns.get_loc("width_m")] = cv_item["estimated_width_m"]
-                fw.iloc[w_i, fw.columns.get_loc("width_status")] = "measured"
+                curr_class = fw.iloc[w_i]["accessibility_evidence_class"]
+                surface = str(fw.iloc[w_i].get("surface", "unknown")).lower()
+                smooth = surface in ("asphalt", "concrete", "paving_stones", "paved")
+                target_type = str(fw.iloc[w_i].get("target_type", ""))
+                eff_w = fw.iloc[w_i]["width_m"]
+                width_ok = eff_w is None or pd.isna(eff_w) or float(eff_w) >= MIN_UNOBSTRUCTED_WIDTH_M
 
-            # Upgrade to verified_wheelchair if smooth surface and 0 stairs
-            curr_class = fw.iloc[w_i]["accessibility_evidence_class"]
-            surface = str(fw.iloc[w_i].get("surface", "unknown")).lower()
-            smooth = surface in ("asphalt", "concrete", "paving_stones", "paved")
-            target_type = str(fw.iloc[w_i].get("target_type", ""))
+                if curr_class == "walkable_unverified" and smooth and has_ramp and target_type != "stairs" and width_ok:
+                    fw.iloc[w_i, fw.columns.get_loc("accessibility_evidence_class")] = "verified_wheelchair"
+                    fw.iloc[w_i, fw.columns.get_loc("wheelchair")] = "yes"
+                    fw.iloc[w_i, fw.columns.get_loc("wheelchair_evidence_source")] = "cv_detection"
 
-            if curr_class == "walkable_unverified" and smooth and has_ramp and target_type != "stairs":
-                fw.iloc[w_i, fw.columns.get_loc("accessibility_evidence_class")] = "verified_wheelchair"
-                fw.iloc[w_i, fw.columns.get_loc("wheelchair")] = "yes"
-                fw.iloc[w_i, fw.columns.get_loc("wheelchair_evidence_source")] = "cv_detection"
+        # Re-apply unified rules across all footways so < 1.50m widths become barriers
+        fw = apply_rules_to_footways(fw)
 
     # 4. Sync Combined Network
-    if not cmb.empty and not fw.empty:
-        fw_evidence = fw.set_index("feature_id")["accessibility_evidence_class"].to_dict()
-        fw_width = fw.set_index("feature_id")["width_m"].to_dict()
-        for idx, row in cmb.iterrows():
-            fid = str(row.get("feature_id", ""))
-            if fid in fw_evidence:
-                cmb.at[idx, "accessibility_evidence_class"] = fw_evidence[fid]
-            if fid in fw_width and fw_width[fid] is not None:
-                cmb.at[idx, "width_m"] = fw_width[fid]
+    cmb = sync_combined_network_with_footways(cmb, fw)
 
-    # Generate CV & Ground-Truth Point & Corridor Layer
-    gdf_cv_gt = generate_cv_ground_truth_geodataframe()
+    # Generate Ground-Truth Audit (and optional CV prototype) GeoDataFrame
+    gdf_cv_gt = generate_cv_ground_truth_geodataframe(include_prototype_cv=enable_prototype_cv)
 
     fused_layers["footways"] = fw
     fused_layers["roads"] = rd
     fused_layers["combined_network"] = cmb
     fused_layers["cv_ground_truth"] = gdf_cv_gt
 
-    vc_km = float(fw[fw["accessibility_evidence_class"] == "verified_wheelchair"].to_crs(BANGKOK_UTM_CRS).geometry.length.sum() / 1000.0)
-    logger.info("Fused CV & Ground-Truth: verified wheelchair network expanded to %.2f km across Bangkok.", vc_km)
+    vc_km = (
+        float(fw[fw["accessibility_evidence_class"] == "verified_wheelchair"].to_crs(BANGKOK_UTM_CRS).geometry.length.sum() / 1000.0)
+        if not fw.empty
+        else 0.0
+    )
+    logger.info("Fused field audits (prototype_cv=%s): verified wheelchair network at %.2f km across Bangkok.", enable_prototype_cv, vc_km)
 
     return fused_layers

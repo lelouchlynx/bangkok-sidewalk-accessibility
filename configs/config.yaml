@@ -3,7 +3,7 @@
 
 project:
   name: "Bangkok Sidewalk Accessibility Intelligence"
-  version: "1.0.0"
+  version: "0.3.0"
   study_area: "Bangkok Metropolitan Administration (50 Districts) & Lumphini Pilot"
 
 pilot_area:
@@ -45,7 +45,7 @@ overpass:
     - "https://overpass.kumi.systems/api/interpreter"
     - "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
   timeout: 180
-  user_agent: "BangkokSidewalkAccessibility/1.0 (academic research project; contact: finn23982@gmail.com)"
+  user_agent: "BangkokSidewalkAccessibility/0.3 (academic research project; https://github.com/lelouchlynx/bangkok-sidewalk-accessibility)"
   max_retries: 3
   retry_backoff_seconds: 5
 
@@ -66,12 +66,24 @@ accessibility_standards:
   max_ramp_slope_ratio: "1:12"
   curb_profile_height_cm: 10.0
 
-scoring_weights:
-  sidewalk_and_footway_coverage: 0.30
+# Separate Wheelchair Accessibility vs. Bicycle Mobility Scoring Weights
+wheelchair_scoring_weights:
+  sidewalk_and_footway_coverage: 0.15
   network_continuity: 0.25
   crossing_safety_and_curbs: 0.20
-  barrier_free_ratio: 0.15
-  bicycle_and_shared_path_support: 0.10
+  barrier_free_ratio: 0.20
+  verified_wheelchair_evidence: 0.20
+
+bicycle_scoring_weights:
+  bicycle_to_road_length_ratio: 0.45
+  total_bicycle_corridor_scale: 0.30
+  road_cycleway_ratio: 0.15
+  bicycle_ramped_stair_ratio: 0.10
+
+node_propagation:
+  snap_distance_m: 8.0
+  max_unsplit_segment_m: 300.0
+  ramp_density_step_m: 250.0
 
 paths:
   raw_osm_dir: "data/raw/osm"

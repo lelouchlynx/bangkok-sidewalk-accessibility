@@ -28,8 +28,9 @@ DEFAULT_ENDPOINTS = [
     "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]
 
-DEFAULT_USER_AGENT = (
-    "BangkokSidewalkAccessibility/0.2 (academic research project; contact: finn23982@gmail.com)"
+DEFAULT_USER_AGENT = os.getenv(
+    "OVERPASS_USER_AGENT",
+    "BangkokSidewalkAccessibility/0.3 (academic research project; https://github.com/lelouchlynx/bangkok-sidewalk-accessibility)",
 )
 
 
@@ -206,7 +207,14 @@ out geom;
 
 
 def build_bangkok_roads_query(bangkok_relation_id: int = 92277) -> str:
-    """Construct Overpass query for Bangkok arterial/collector road network and sidewalk/cycleway-tagged streets."""
+    """
+    Construct Overpass query for Bangkok arterial/collector road network and sidewalk/cycleway-tagged streets.
+
+    Note: primary/secondary/tertiary ways are fetched exhaustively across Bangkok, while
+    residential/service/unclassified ways are queried only when explicitly tagged with
+    sidewalk* or cycleway=* to keep Overpass payloads tractable. Downstream district scoring
+    must evaluate arterial coverage separately to avoid selection bias on local streets.
+    """
     return f"""[out:json][timeout:180];
 rel({bangkok_relation_id});
 map_to_area -> .bkk;
