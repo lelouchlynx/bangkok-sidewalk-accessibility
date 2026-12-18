@@ -33,6 +33,8 @@ def analyze_bangkok_data_gaps_and_errors(
     st_total = max(len(st), 1)
     rd_total = max(len(rd), 1)
 
+    art_rd = rd[rd["highway"].isin(["primary", "secondary", "tertiary"])] if (not rd.empty and "highway" in rd.columns) else rd
+    art_total = max(len(art_rd), 1)
     missingness = {
         "footway_width_unknown_pct": round(float((fw["width_status"] == "unknown").sum() / fw_total * 100.0), 2) if not fw.empty else 100.0,
         "footway_surface_unknown_pct": round(float((fw["surface"] == "unknown").sum() / fw_total * 100.0), 2) if not fw.empty else 100.0,
@@ -43,12 +45,18 @@ def analyze_bangkok_data_gaps_and_errors(
         "stairs_ramp_unknown_pct": round(float((st["ramp"] == "unknown").sum() / st_total * 100.0), 2) if not st.empty else 100.0,
         "stairs_handrail_unknown_pct": round(float((st["handrail"] == "unknown").sum() / st_total * 100.0), 2) if not st.empty else 100.0,
         "road_sidewalk_unknown_pct": round(float((rd["sidewalk_exists"] == "unknown").sum() / rd_total * 100.0), 2) if not rd.empty else 100.0,
+        "arterial_road_sidewalk_unknown_pct": round(float((art_rd["sidewalk_exists"] == "unknown").sum() / art_total * 100.0), 2) if not art_rd.empty else 100.0,
     }
 
-    # 2. Bicycle Infrastructure vs. Verified Wheelchair Divergence Audit
-    # Prevents conflating bicycle-accessible paths or bicycle stair channels with verified wheelchair access
+    # 2. Bicycle Infrastructure vs. Verified Wheelchair Divergence & Guardrails Audit
     bike_only_footways = int((fw["accessibility_evidence_class"] == "bicycle_shared_evidence").sum()) if not fw.empty else 0
     verified_wc_footways = int((fw["accessibility_evidence_class"] == "verified_wheelchair").sum()) if not fw.empty else 0
+    narrow_barrier_footways = int((pd.to_numeric(fw.get("width_m"), errors="coerce") < 1.50).sum()) if not fw.empty else 0
+    long_unsplit_local_ramps = (
+        int((fw["tier_reason"] == "local_curb_ramp_on_long_unsplit_way").sum())
+        if (not fw.empty and "tier_reason" in fw.columns)
+        else 0
+    )
     bike_ramp_only_stairs = int(
         ((st.get("ramp_bicycle", pd.Series(dtype=str)) == "yes") & (st["wheelchair"] != "yes")).sum()
     ) if not st.empty else 0
@@ -57,9 +65,12 @@ def analyze_bangkok_data_gaps_and_errors(
         "verified_wheelchair_footways": verified_wc_footways,
         "bicycle_shared_unverified_footways": bike_only_footways,
         "stairs_with_bicycle_ramp_but_not_wheelchair": bike_ramp_only_stairs,
+        "sub_1_50m_barriers_detected": narrow_barrier_footways,
+        "local_curb_ramp_long_unsplit_ways_excluded": long_unsplit_local_ramps,
         "scientific_guardrail": (
             "Bicycle lanes (highway=cycleway, bicycle=yes) and bicycle stair channels (ramp:bicycle=yes) "
-            "are separated into 'bicycle_shared_evidence' and excluded from 'verified_wheelchair'."
+            "are isolated into a separate bicycle_mobility_score and excluded from wheelchair_accessibility_score "
+            "and dedicated G_wheelchair cycleway routing. Bare zebra crossings no longer certify whole ways."
         ),
     }
 

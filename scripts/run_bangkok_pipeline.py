@@ -34,6 +34,7 @@ from src.data.download import download_bangkok_osm, download_lumphini_osm
 from src.data.ingest import export_geojson, process_bangkok_osm, process_lumphini_osm
 from src.evaluation.error_analysis import analyze_bangkok_data_gaps_and_errors
 from src.evaluation.metrics import compute_citywide_evaluation_summary
+from src.evaluation.validation import generate_stratified_validation_sample
 from src.geospatial.load import load_bangkok_layers, load_lumphini_layers
 from src.geospatial.maps import (
     create_bangkok_choropleth_static_map,
@@ -51,6 +52,7 @@ from src.visualization.accessibility_map import generate_all_maps
 from src.visualization.plots import (
     plot_district_rankings,
     plot_evidence_and_gap_diagnostics,
+    plot_wheelchair_vs_bicycle_and_quadrant,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -159,6 +161,12 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
     eval_json_path.write_text(json.dumps(eval_summary, indent=2, ensure_ascii=False), encoding="utf-8")
     error_json_path.write_text(json.dumps(error_audit, indent=2, ensure_ascii=False), encoding="utf-8")
 
+    # Export stratified Street View validation template (unlabeled for honest human audit)
+    val_df = generate_stratified_validation_sample(bangkok_layers, gdf_scored_districts, n_total=180, random_state=42)
+    val_csv_path = experiments_dir / "validation_sample_template.csv"
+    val_df.to_csv(val_csv_path, index=False, encoding="utf-8")
+    logger.info("Saved stratified Street View validation sheet (%d points) to %s", len(val_df), val_csv_path)
+
     # 6. Generate Cartographic Maps & Diagnostic Figures
     logger.info("=== STEP 6: GENERATING MAPS & DIAGNOSTIC VISUALIZATIONS ===")
     generate_all_maps(processed_osm_dir=proc_lumphini_dir, figures_dir=figures_dir)
@@ -183,6 +191,10 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
         od_df=od_df,
         output_path=figures_dir / "bangkok_evidence_and_barriers_breakdown.png",
     )
+    plot_wheelchair_vs_bicycle_and_quadrant(
+        gdf_scored_districts=gdf_scored_districts,
+        output_path=figures_dir / "bangkok_wheelchair_vs_bicycle_quadrant.png",
+    )
 
     # 7. Build Interactive Analytics Web Application
     logger.info("=== STEP 7: BUILDING INTERACTIVE ANALYTICS APPLICATION ===")
@@ -206,14 +218,16 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
     print(f"  • Stair Barriers (highway=steps):  {eval_summary['total_stair_segments']:,}")
     print(f"  • Curb & Physical Barrier Nodes:   {eval_summary['total_barrier_curb_nodes']:,}")
     print(f"  • Road Network Analyzed:           {eval_summary['total_road_segments']:,} segments ({eval_summary['total_road_length_km']:,.2f} km)")
-    print(f"  • Spatial Sidewalk Inference Lift: {eval_summary['spatial_inference_lift']['coverage_lift_multiplier']}x over explicit tags")
-    print(f"  • Mean District Accessibility:     {eval_summary['mean_accessibility_score']:.2f} / 100 (Gini: {eval_summary['accessibility_score_gini']:.3f})")
-    print("  • Top 5 Accessible Districts:")
+    print(f"  • Spatial Sidewalk Inference Lift: {eval_summary['spatial_inference_lift']['coverage_lift_multiplier']}x all / {eval_summary['spatial_inference_lift']['arterial_coverage_lift_multiplier']}x arterial")
+    print(f"  • Mean Wheelchair Accessibility:   {eval_summary['mean_accessibility_score']:.2f} / 100 (Gini: {eval_summary['accessibility_score_gini']:.3f}, r_conf: {eval_summary['accessibility_confidence_pearson_r']:.3f})")
+    print(f"  • Mean Bicycle Mobility Score:     {eval_summary['mean_bicycle_mobility_score']:.2f} / 100 (Separated Stream)")
+    print("  • Top 5 Accessible Districts (Wheelchair):")
     for d in eval_summary["top_5_districts"]:
         print(f"      - {d['district_name_en']}: {d['accessibility_score']:.2f} ({d['accessibility_grade']})")
-    print("  • Bottom 5 Priority Districts:")
+    print("  • Bottom 5 Priority Districts (Wheelchair):")
     for d in eval_summary["bottom_5_districts"]:
         print(f"      - {d['district_name_en']}: {d['accessibility_score']:.2f} ({d['accessibility_grade']})")
+    print(f"  • Validation Sheet Generated:      {val_csv_path}")
     print(f"  • Interactive Dashboard Built:     {dashboard_path}")
     print("=" * 78)
 
@@ -223,6 +237,7 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
         "od_csv": od_csv_path,
         "eval_json": eval_json_path,
         "error_json": error_json_path,
+        "validation_csv": val_csv_path,
         "dashboard_html": dashboard_path,
     }
 

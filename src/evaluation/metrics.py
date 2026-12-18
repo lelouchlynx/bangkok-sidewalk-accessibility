@@ -31,7 +31,8 @@ def compute_gini_coefficient(values: np.ndarray | pd.Series) -> float:
 def compute_spatial_inference_lift(gdf_roads: gpd.GeoDataFrame) -> Dict[str, Any]:
     """
     Quantify the coverage gain achieved by spatial sidewalk inference
-    (dedicated parallel footway evidence) over raw OSM road centerline tags.
+    (dedicated parallel footway evidence) over raw OSM road centerline tags,
+    reporting both all-road totals and unbiased exhaustive-arterial metrics.
     """
     total = len(gdf_roads)
     if total == 0:
@@ -43,18 +44,48 @@ def compute_spatial_inference_lift(gdf_roads: gpd.GeoDataFrame) -> Dict[str, Any
             "explicit_yes_pct": 0.0,
             "total_yes_pct": 0.0,
             "coverage_lift_multiplier": 1.0,
+            "explicit_osm_no": 0,
+            "remaining_unknown_roads": 0,
             "remaining_unknown_pct": 0.0,
+            "arterial_road_segments": 0,
+            "arterial_explicit_osm_yes": 0,
+            "arterial_spatially_inferred_yes": 0,
+            "arterial_total_confirmed_yes": 0,
+            "arterial_explicit_yes_pct": 0.0,
+            "arterial_total_yes_pct": 0.0,
+            "arterial_coverage_lift_multiplier": 1.0,
+            "arterial_unknown_pct": 0.0,
         }
 
     ev = gdf_roads.get("sidewalk_evidence", pd.Series("insufficient_evidence", index=gdf_roads.index))
     status = gdf_roads.get("sidewalk_exists", pd.Series("unknown", index=gdf_roads.index))
 
     explicit_yes = int((ev == "osm_tag_explicit").sum())
+    explicit_no = int((status == "no").sum())
     total_yes = int((status == "yes").sum())
     inferred_yes = max(total_yes - explicit_yes, 0)
     unknown_cnt = int((status == "unknown").sum())
-
     lift = total_yes / max(explicit_yes, 1)
+
+    if "highway" in gdf_roads.columns:
+        art_mask = gdf_roads["highway"].isin(["primary", "secondary", "tertiary"])
+        art_df = gdf_roads[art_mask]
+    else:
+        art_df = gdf_roads
+
+    art_total = len(art_df)
+    if art_total > 0:
+        art_ev = art_df.get("sidewalk_evidence", pd.Series("insufficient_evidence", index=art_df.index))
+        art_status = art_df.get("sidewalk_exists", pd.Series("unknown", index=art_df.index))
+        art_exp = int((art_ev == "osm_tag_explicit").sum())
+        art_yes = int((art_status == "yes").sum())
+        art_inf = max(art_yes - art_exp, 0)
+        art_unk = int((art_status == "unknown").sum())
+        art_lift = art_yes / max(art_exp, 1)
+    else:
+        art_exp = art_yes = art_inf = art_unk = 0
+        art_lift = 1.0
+
     return {
         "total_road_segments": total,
         "explicit_osm_yes": explicit_yes,
@@ -63,7 +94,17 @@ def compute_spatial_inference_lift(gdf_roads: gpd.GeoDataFrame) -> Dict[str, Any
         "explicit_yes_pct": round(explicit_yes / total * 100.0, 2),
         "total_yes_pct": round(total_yes / total * 100.0, 2),
         "coverage_lift_multiplier": round(float(lift), 2),
+        "explicit_osm_no": explicit_no,
+        "remaining_unknown_roads": unknown_cnt,
         "remaining_unknown_pct": round(unknown_cnt / total * 100.0, 2),
+        "arterial_road_segments": art_total,
+        "arterial_explicit_osm_yes": art_exp,
+        "arterial_spatially_inferred_yes": art_inf,
+        "arterial_total_confirmed_yes": art_yes,
+        "arterial_explicit_yes_pct": round(art_exp / max(art_total, 1) * 100.0, 2),
+        "arterial_total_yes_pct": round(art_yes / max(art_total, 1) * 100.0, 2),
+        "arterial_coverage_lift_multiplier": round(float(art_lift), 2),
+        "arterial_unknown_pct": round(art_unk / max(art_total, 1) * 100.0, 2),
     }
 
 
@@ -81,9 +122,27 @@ def compute_citywide_evaluation_summary(
 
     lift_stats = compute_spatial_inference_lift(rd)
 
-    scores = gdf_scored_districts["accessibility_score"]
+    scores = (
+        gdf_scored_districts["wheelchair_accessibility_score"]
+        if "wheelchair_accessibility_score" in gdf_scored_districts.columns
+        else gdf_scored_districts["accessibility_score"]
+    )
+    bike_scores = (
+        gdf_scored_districts["bicycle_mobility_score"]
+        if "bicycle_mobility_score" in gdf_scored_districts.columns
+        else pd.Series(0.0, index=gdf_scored_districts.index)
+    )
     conf = gdf_scored_districts["data_confidence_score"]
     fw_km = gdf_scored_districts["footway_length_km"]
+
+    pearson_r = scores.corr(conf) if len(scores) >= 2 else 0.0
+    pearson_r_val = 0.0 if pd.isna(pearson_r) else round(float(pearson_r), 4)
+
+    quadrant_counts = (
+        {str(k): int(v) for k, v in gdf_scored_districts["district_quadrant"].value_counts().items()}
+        if "district_quadrant" in gdf_scored_districts.columns
+        else {}
+    )
 
     top_5 = gdf_scored_districts.nsmallest(5, "accessibility_rank")[
         ["district_name_en", "accessibility_score", "accessibility_grade"]
@@ -91,6 +150,27 @@ def compute_citywide_evaluation_summary(
     bottom_5 = gdf_scored_districts.nlargest(5, "accessibility_rank")[
         ["district_name_en", "accessibility_score", "accessibility_grade"]
     ].to_dict(orient="records")
+    top_5_bike = (
+        gdf_scored_districts.nsmallest(5, "bicycle_mobility_rank")[
+            ["district_name_en", "bicycle_mobility_score", "bicycle_mobility_grade"]
+        ].to_dict(orient="records")
+        if "bicycle_mobility_rank" in gdf_scored_districts.columns
+        else []
+    )
+
+    # Evidence source breakdown for verified_wheelchair segments
+    verified_source_km: Dict[str, float] = {}
+    narrow_barriers_cnt = 0
+    if not fw.empty:
+        fw_utm = fw.to_crs("EPSG:32647") if fw.crs else fw
+        fw_len_km = fw_utm.geometry.length / 1000.0
+        vc_mask = fw["accessibility_evidence_class"] == "verified_wheelchair"
+        if vc_mask.any():
+            srcs = fw.loc[vc_mask, "wheelchair_evidence_source"] if "wheelchair_evidence_source" in fw.columns else pd.Series("osm_explicit", index=fw.index[vc_mask])
+            for src_name, grp in fw_len_km.loc[vc_mask].groupby(srcs):
+                verified_source_km[str(src_name)] = round(float(grp.sum()), 2)
+        w_vals = pd.to_numeric(fw.get("width_m"), errors="coerce")
+        narrow_barriers_cnt = int((w_vals < 1.50).sum())
 
     return {
         "districts_evaluated": len(gdf_scored_districts),
@@ -103,15 +183,24 @@ def compute_citywide_evaluation_summary(
         "total_road_segments": len(rd),
         "total_road_length_km": round(float(gdf_scored_districts["road_length_km"].sum()), 2),
         "verified_wheelchair_km": round(float(gdf_scored_districts["verified_wheelchair_km"].sum()), 2),
+        "verified_wheelchair_by_source_km": verified_source_km,
+        "sub_1_50m_barriers_detected": narrow_barriers_cnt,
         "bicycle_shared_evidence_km": round(float(gdf_scored_districts["bicycle_shared_km"].sum()), 2),
+        "cycleway_length_km": round(float(gdf_scored_districts["cycleway_length_km"].sum()), 2) if "cycleway_length_km" in gdf_scored_districts.columns else 0.0,
+        "mean_wheelchair_accessibility_score": round(float(scores.mean()), 2),
         "mean_accessibility_score": round(float(scores.mean()), 2),
         "median_accessibility_score": round(float(scores.median()), 2),
         "std_accessibility_score": round(float(scores.std()), 2),
+        "mean_bicycle_mobility_score": round(float(bike_scores.mean()), 2),
+        "median_bicycle_mobility_score": round(float(bike_scores.median()), 2),
         "mean_data_confidence_score": round(float(conf.mean()), 2),
+        "accessibility_confidence_pearson_r": pearson_r_val,
+        "quadrant_counts": quadrant_counts,
         "footway_distribution_gini": round(compute_gini_coefficient(fw_km), 4),
         "accessibility_score_gini": round(compute_gini_coefficient(scores), 4),
         "spatial_inference_lift": lift_stats,
         "network_continuity": network_stats,
         "top_5_districts": top_5,
         "bottom_5_districts": bottom_5,
+        "top_5_bicycle_districts": top_5_bike,
     }
