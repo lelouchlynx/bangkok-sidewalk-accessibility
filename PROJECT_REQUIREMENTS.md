@@ -1,6 +1,6 @@
 # Project Requirements & Specification Compliance
 
-**Project:** Bangkok Sidewalk Accessibility Intelligence (`v1.0.0`)
+**Project:** Bangkok Sidewalk Accessibility Intelligence (`v0.3.0`)
 
 ## 1. Functional Requirements
 1. **Bangkok-Wide 50-District OSM Extraction (`src/data/download.py`)**: Resumable, partitioned Overpass QL extraction covering all 50 administrative districts (`admin_level=6`, relation `92277`) and the Khwaeng Lumphini pilot (`relation 3320984`).

@@ -1,6 +1,6 @@
 # Error Analysis, Scientific Honesty & Limitations Audit
 
-**Project:** Bangkok Sidewalk Accessibility Intelligence (`v1.0.0`)  
+**Project:** Bangkok Sidewalk Accessibility Intelligence (`v0.3.0`)  
 **Audit Output:** `experiments/bangkok_error_audit.json`
 
 ---
@@ -11,15 +11,15 @@ A central scientific guardrail of this project is that **missing OpenStreetMap t
 
 | Layer & Attribute | Unknown Rate (%) | Mapped / Known Rate (%) | Primary Implication |
 | :--- | ---: | ---: | :--- |
-| **Footway `wheelchair` tag** | **99.75%** | 0.25% | Explicit `wheelchair=yes/designated` is rarely tagged by OSM volunteers |
+| **Footway `wheelchair` tag** | **99.70%** | 0.30% | Explicit `wheelchair=yes/designated` is rarely tagged by OSM volunteers |
 | **Crossing `kerb` profile** | **99.85%** | 0.15% | Curb ramps (`kerb=lowered/flush`) are almost never tagged on crossing nodes |
 | **Crossing `tactile_paving`** | **99.20%** | 0.80% | Tactile paving presence cannot be inferred from OSM alone |
-| **Footway `width` (`width_m`)** | **97.78%** | 2.22% | Ministerial Regulation B.E. 2548/2564 (`≥1.50m`) compliance requires CV/field measurement |
+| **Footway `width` (`width_m`)** | **97.77%** | 2.23% | Ministerial Regulation B.E. 2548/2564 (`≥1.50m`) compliance requires CV/field measurement |
 | **Stairs `ramp` status** | **89.31%** | 10.69% | Most pedestrian overpass stairs omit explicit `ramp=no` tags |
 | **Stairs `handrail` status** | **79.47%** | 20.53% | Handrail presence is mapped on ~1 in 5 stairways |
 | **Crossing `traffic_signals`** | **76.13%** | 23.87% | Unmarked/untagged crossing nodes require signal verification |
 | **Footway `surface` material** | **67.01%** | 32.99% | One-third of footways specify asphalt, paving stones, or concrete |
-| **Road `sidewalk_exists` (post-inference)** | **33.25%** | **66.75%** | Spatial inference + flush streets cut road unknowns from 72.8% to 33.25% (62.55% confirmed yes) |
+| **Road `sidewalk_exists` (post-inference)** | **33.28%** | **66.72%** | Spatial inference + flush streets cut road unknowns to 33.28% overall (62.52% confirmed yes) and 37.25% across exhaustively queried arterials (62.25% confirmed yes, 3.26x lift) |
 
 ---
 
@@ -28,8 +28,8 @@ A central scientific guardrail of this project is that **missing OpenStreetMap t
 While continuous bicycle lanes (`highway=cycleway`, `bicycle=yes`, `cycleway=*`) provide valuable supporting evidence of smooth surfaces and ramped curb transitions along Bangkok corridors, **automatically classifying bicycle infrastructure as wheelchair-accessible introduces false-positive errors**:
 
 1. **Corridor Volume Divergence & Ground-Truth Lift:**
-   * Prior to our field-audit fusion, only **34 footway segments (`1.22 km`)** carried explicit raw tags for wheelchair compliance (`verified_wheelchair`), whereas **1,716 segments (`536.46 km`)** carried bicycle or shared-path tags (`bicycle_shared_evidence`).
-   * By implementing node-to-edge curb cut snapping, shared flush street inference, and field audit fusion, verified wheelchair corridors expanded to **293.30 km** citywide, while strictly isolating `536.46 km` of bicycle facilities into `accessibility_evidence_class = "bicycle_shared_evidence"` (`accessibility_tier = "bicycle_or_shared_support"`), weighting them at `10%` in district scoring (`subscore_wheeled_support`) and never conflating them with `verified_wheelchair`.
+   * Prior to width/curb unification and field-audit fusion, explicit raw OSM wheelchair tags captured only **`14.05 km`**, whereas **`1,674` segments (`521.05 km`, including `197.70 km` dedicated cycleways)** carried bicycle or shared-path tags (`bicycle_shared_evidence`).
+   * By applying unified rules (`width_m < 1.50 m` flags **`94`** narrow barriers), locality-guarded node curb propagation (**`7.22 km`**, blocking **`16`** unsplit multi-hundred-meter ways from bare-zebra or single-node over-certification), and verified Street View field-audit overrides (**`0.44 km`**, with synthetic CV disabled in production), verified wheelchair corridors total **`38.30 km`** citywide (`306` footways). Meanwhile, bicycle facilities are strictly isolated into **`bicycle_mobility_score`** (mean `32.05`), zero-weighted inside **`wheelchair_accessibility_score`** (mean `52.52`), and excluded (`network_type == 'cycleway'`) from `G_wheelchair`.
 2. **Stairways with Bicycle Channels (`ramp:bicycle=yes`):**
    * Exactly **17 stairways** in Bangkok (including 4 on *The Green Mile / สะพานเขียว* in Lumphini) are tagged `ramp:bicycle=yes` with `wheelchair=no`.
    * In Bangkok, `ramp:bicycle=yes` frequently denotes narrow metal U-channels bolted onto concrete steps for pushing a two-wheeled bicycle by hand—which are **completely unusable by a four-wheeled wheelchair**.
@@ -45,7 +45,7 @@ While continuous bicycle lanes (`highway=cycleway`, `bicycle=yes`, `cycleway=*`)
 2. **Unsubdivided Footway Geometries & Micro-Gaps:**
    * Volunteer mappers occasionally leave `3m–10m` digitization gaps between a sidewalk endpoint and a road crossing node. While our `3.0m` UTM grid snapping (`_snap_coord`) resolves micro-gaps and splits ways at shared intermediate junctions, gaps exceeding `3.0m` remain separate connected components (`dead_end_ratio = 0.35`).
 3. **Outer District Mapping Sparsity (Low Confidence vs. Low Infrastructure):**
-   * Outer districts such as **Phra Khanong** (`data_confidence_score: 26.72`), **Rat Burana** (`36.30`), **Bang Na** (`35.64`), and **Nong Chok** (`38.34`) exhibit `>75%` `road_sidewalk_unknown_ratio`. By reporting `data_confidence_score` alongside `accessibility_score`, planners can distinguish *confirmed infrastructure deficits* from *under-mapped OSM regions*.
+   * Outer districts such as **Phra Khanong** (`data_confidence_score: 20.01`, `84.9%` unknown), **Bang Na** (`27.53`, `78.7%` unknown), **Nong Chok** (`28.16`, `83.6%` unknown), **Khlong Sam Wa** (`28.73`, `74.8%` unknown), and **Rat Burana** (`29.73`, `75.0%` unknown) exhibit `~75%+` `road_sidewalk_unknown_ratio`. By reporting `data_confidence_score` alongside `accessibility_score`, planners can distinguish *confirmed infrastructure deficits* from *under-mapped OSM regions*.
 
 ---
 
@@ -55,8 +55,8 @@ A crucial insight generated during this audit was that **rigid open-data conserv
 
 1. **The Discrepancy:**
    * Comparing Google Maps Street View panoramas against Python data pipeline outputs in **Samphanthawong (Chinatown)** revealed that modernized pedestrian-priority thoroughfares like **Thanon Yaowaphanit** (`osm_way_164560254`) and **Song Wat Road** (`osm_way_1284652269`) are completely flush, paved with continuous granite paving stones ($2.80\,\text{m}$ clear width), and have zero step barriers.
-   * Yet, because OSM volunteers omitted `wheelchair=*` and `width=*` tags, the raw pipeline classified them as `walkable_unverified` with unknown width, resulting in only **1.22 km** of verified wheelchair corridors citywide.
+   * Yet, because OSM volunteers omitted `wheelchair=*` and `width=*` tags, explicit raw OSM wheelchair tags undercounted accessible corridors in Chinatown while bare crossing snapping initially over-certified long unsplit sidewalks.
 2. **The Remediation:**
-   * We designed and implemented **metric node-to-edge curb cut snapping** (`propagate_node_accessibility_to_ways`), **shared flush street inference** (`pedestrian_mall`, `living_street`), **Case 6 Inferred Wheelchair Tier** (paved surface + flush curb + 0 stairs), and **field-audit CV fusion** (`src/computer_vision/fusion.py`).
-   * This expanded verified wheelchair corridors from **1.22 km to 293.30 km** (+240.4x lift) and gave Samphanthawong **4.37 km** of verified wheelchair infrastructure, backed by 37 passing unit/integration tests in [`tests/test_attribution_and_recall.py`](file:///home/lelouch/Desktop/projects/bangkok-sidewalk-accessibility/tests/test_attribution_and_recall.py).
-   * For complete details and photographic evidence, see [`reports/recall_and_streetview_audit_breakthrough.md`](file:///home/lelouch/Desktop/projects/bangkok-sidewalk-accessibility/reports/recall_and_streetview_audit_breakthrough.md).
+   * We unified regulatory width checking (`< 1.50 m` minimum enforcement), **locality-guarded node-to-edge curb cut snapping** (`propagate_node_accessibility_to_ways` requiring lowered/flush/no kerbs or explicit ramps and blocking multi-kilometer over-certification), **Case 6 Inferred Wheelchair Tier**, and **exact-ID field-audit fusion** (`src/computer_vision/fusion.py`, keeping prototype CV opt-in only).
+   * This yielded a grounded **`38.30 km`** of verified wheelchair corridors citywide (`2.80 km` in Samphanthawong), flagged **`94`** narrow barriers (`< 1.50 m`), exported an unlabeled 180-point district-stratified Street View validation template ([`experiments/validation_sample_template.csv`](../../experiments/validation_sample_template.csv)), and is verified by unit and guardrail tests in [`tests/test_attribution_and_recall.py`](../../tests/test_attribution_and_recall.py) and [`tests/test_scientific_guardrails.py`](../../tests/test_scientific_guardrails.py).
+   * For complete details and photographic evidence, see [`reports/recall_and_streetview_audit_breakthrough.md`](../recall_and_streetview_audit_breakthrough.md).

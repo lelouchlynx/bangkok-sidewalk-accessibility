@@ -107,7 +107,7 @@ Vehicular road network segments enriched with explicit and spatially inferred si
 | `highway` | `str` | `"service"` (718), `"residential"` (90), `"primary"` (70), `"secondary"` (33), `"tertiary"` (21), `"unclassified"` (4) | OSM road hierarchy class |
 | `name` | `str` | Thai road name or `"unknown"` (733) | Road name (Thai) |
 | `name_en` | `str` | English road name or `"unknown"` (739) | Road name (English) |
-| `sidewalk_exists` | `str` | `"yes"` (405), `"no"` (9), `"unknown"` (522) | Sidewalk presence status (explicit + spatial evidence) |
+| `sidewalk_exists` | `str` | `"yes"` (469), `"unknown"` (458), `"no"` (9) | Sidewalk presence status (explicit + spatial evidence) |
 | `sidewalk_sides` | `str` | `"unknown"` (890), `"left"` (27), `"both"` (9), `"none"` (9), `"right"` (1) | Explicitly mapped sidewalk side on road centerline |
 | `surface` | `str` | `"unknown"` (767), `"asphalt"` (97), `"concrete"` (37), `"paving_stones"` (20), etc. | Roadway surface material |
 | `lanes` | `str` | `"unknown"` (820), `"1"`–`"6"` | Number of vehicular lanes |
@@ -115,7 +115,7 @@ Vehicular road network segments enriched with explicit and spatially inferred si
 | `lit` | `str` | `"unknown"` (917), `"yes"` (15), `"no"` (4) | Roadway lighting |
 | `oneway` | `str` | `"unknown"` (552), `"yes"` (332), `"no"` (51), `"-1"` (1) | One-way traffic restriction |
 | `source` | `str` | `"OpenStreetMap"` | Provenance tag |
-| `sidewalk_evidence` | `str` | `"insufficient_evidence"` (522), `"spatial_dedicated_sidewalk"` (273), `"spatial_parallel_footway"` (84), `"osm_tag_explicit"` (37), `"spatial_name_match"` (11), `"osm_tag_negative"` (9) | Audit trail explaining how `sidewalk_exists` was determined |
+| `sidewalk_evidence` | `str` | `"insufficient_evidence"` (458), `"spatial_dedicated_sidewalk"` (295), `"spatial_parallel_footway"` (126), `"osm_tag_explicit"` (37), `"spatial_name_match"` (11), `"osm_tag_negative"` (9) | Audit trail explaining how `sidewalk_exists` was determined |
 | `geometry` | `LineString` | `LINESTRING (...)` | Road centerline geometry |
 
 ---
@@ -127,8 +127,8 @@ Unified line network combining walkable footways, line crossings, and stair barr
 | :--- | :--- | :--- | :--- |
 | `feature_id` | `str` | `"osm_way_..."` | Unique feature identifier |
 | `network_type` | `str` | `"footway"` (278), `"stairs"` (57), `"pedestrian_mall"` (54), `"park_path"` (48), `"sidewalk"` (48), `"crossing"` (38) | Edge functional classification |
-| `accessible_status` | `str` | `"walkable"` (466), `"barrier_stairs"` (57) | Baseline traversability class (`barrier_stairs` blocks wheelchair routing) |
-| `accessibility_evidence_class` | `str` | `"verified_wheelchair"`, `"bicycle_shared_evidence"`, `"walkable_unverified"`, `"barrier_stairs"` | Strict separation of verified wheelchair infrastructure vs. bicycle/shared-path supporting evidence |
+| `accessible_status` | `str` | `"walkable"` (470), `"barrier_stairs"` (52), `"barrier_narrow"` (1) | Baseline traversability class (`barrier_stairs` and `barrier_narrow` block wheelchair routing) |
+| `accessibility_evidence_class` | `str` | `"walkable_unverified"` (394), `"bicycle_shared_evidence"` (61), `"barrier_stairs"` (52), `"verified_wheelchair"` (15), `"inaccessible"` (1) | Strict separation of verified wheelchair infrastructure vs. bicycle/shared-path supporting evidence and barriers |
 | `bicycle` | `str` | `"yes"`, `"designated"`, `"no"`, `"unknown"` | Explicit OSM bicycle traversability tag |
 | `width_m` | `float \| null` | `2.0`, `2.34`, `3.0`, or `null` (513) | Edge width in meters where known |
 | `surface` | `str` | `"unknown"` (365), `"paving_stones"` (65), `"asphalt"` (50), `"concrete"` (18), `"paved"` (17), `"metal"` (3), `"dirt"` (3), `"wood"` (1) | Edge surface material |
@@ -139,5 +139,5 @@ Unified line network combining walkable footways, line crossings, and stair barr
 ## 7. Bangkok 50-District Layers (`data/processed/osm/bangkok/`)
 
 * **`bangkok_districts.geojson`** (`50` features, `Polygon`/`MultiPolygon`, `1,567.39 km²`): Administrative district polygons with `osm_id`, `district_code`, `name` (Thai), `name_en`, `district_name_en`, and `area_km2`.
-* **`bangkok_districts_accessibility_scored.geojson`** (`50` features) & **`experiments/results.csv`**: Enriched 50-district dataset containing all physical counts (`footway_segments`, `footway_length_km`, `verified_wheelchair_km`, `bicycle_shared_km`, `crossing_count`, `stair_segments`, `road_sidewalk_yes/no/unknown`), normalized densities, 5 component sub-scores (`subscore_coverage`, `subscore_continuity`, `subscore_crossings`, `subscore_barrier_free`, `subscore_wheeled_support`), composite `accessibility_score` (`0–100`), `data_confidence_score` (`0–100`), `accessibility_grade`, and `accessibility_rank` (`1..50`).
-* **`bangkok_footways.geojson`** (`19,864` features, `2,940.72 km`), **`bangkok_crossings.geojson`** (`20,216` features), **`bangkok_stairs.geojson`** (`2,611` features, `52.95 km`), **`bangkok_barriers.geojson`** (`9,367` curb/tactile/barrier nodes), **`bangkok_roads_sidewalk_attributes.geojson`** (`12,718` road segments, `3,285.50 km`), and **`bangkok_pedestrian_network_combined.geojson`** (`25,404` edges).
+* **`bangkok_districts_accessibility_scored.geojson`** (`50` features) & **`experiments/results.csv`**: Enriched 50-district dataset containing all physical counts (`footway_segments`, `footway_length_km`, `verified_wheelchair_km`, `bicycle_shared_km`, `cycleway_length_km`, `crossing_count`, `stair_segments`, `road_sidewalk_yes/no/unknown`, unbiased `arterial_sidewalk_*`), normalized densities, 5 wheelchair sub-scores (`subscore_coverage`, `subscore_continuity`, `subscore_crossings`, `subscore_barrier_free`, `subscore_verified_wheelchair`), separated `wheelchair_accessibility_score` (aliased as `accessibility_score`), `bicycle_mobility_score` (`0–100`), `data_confidence_score` (`0–100`), `district_quadrant`, `accessibility_grade`, and `accessibility_rank` (`1..50`).
+* **`bangkok_footways.geojson`** (`19,864` features, `2,940.72 km`), **`bangkok_crossings.geojson`** (`20,216` features), **`bangkok_stairs.geojson`** (`2,611` features, `31.37 km`), **`bangkok_barriers.geojson`** (`9,367` curb/tactile/barrier nodes), **`bangkok_roads_sidewalk_attributes.geojson`** (`12,718` road segments, `3,285.50 km`), and **`bangkok_pedestrian_network_combined.geojson`** (`25,404` edges).

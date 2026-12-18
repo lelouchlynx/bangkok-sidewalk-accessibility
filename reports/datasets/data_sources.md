@@ -67,4 +67,4 @@
    * **Mitigation:** Phase 4 integrates street-level imagery (Mapillary) and computer vision segmentation to estimate unobstructed walkway width and detect surface obstacles.
 3. **Separate Sidewalk Ways vs. Road Centerline Tags:**
    * Only 37 road segments carry explicit `sidewalk=yes/both/left/right` tags on the road centerline, because mappers in central Bangkok often draw sidewalks as separate parallel `highway=footway` geometries.
-   * **Mitigation:** `src/data/ingest.py` (`infer_road_sidewalk_presence`) performs metric buffer (`12m–18m` in `EPSG:32647`) and bearing-alignment (`≤45°`) spatial inference, identifying supporting footway evidence for an additional **368** road segments while leaving **522** segments (`55.8%`) as `"unknown"`.
+   * **Mitigation:** `src/data/ingest.py` (`infer_road_sidewalk_presence`) performs metric buffer (`15m–24m` in `EPSG:32647` with `relax_junction_alignment=True`) and bearing-alignment (`≤45°`, relaxed to `≤75°` at corners) spatial inference, identifying supporting footway evidence for an additional **432** Lumphini road segments (`469` total confirmed) while leaving **458** segments (`48.9%`) as `"unknown"`.
