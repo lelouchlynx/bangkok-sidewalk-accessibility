@@ -143,3 +143,202 @@ class TestBangkok50DistrictsAggregationAndScoring:
         assert err_path.exists() and err_path.stat().st_size > 200
         assert results_csv.exists() and results_csv.stat().st_size > 1000
         assert dashboard_html.exists() and dashboard_html.stat().st_size > 50_000
+
+
+class TestAggregationErrorAnalysisAndValidationPreservation:
+    """Verify optional Traffy/CV/ML aggregation, post-fusion audit, and label preservation."""
+
+    def test_aggregate_optional_columns_and_post_fusion_coverage(self) -> None:
+        import pandas as pd
+        from shapely.geometry import LineString, Polygon
+
+        poly = Polygon([(100.53, 13.72), (100.55, 13.72), (100.55, 13.74), (100.53, 13.74)])
+        districts = gpd.GeoDataFrame(
+            [{"osm_id": 1, "name": "เขตทดสอบ", "name_en": "Test Dist", "district_name_en": "Test Dist", "geometry": poly}],
+            crs="EPSG:4326",
+        )
+        fw_minimal = gpd.GeoDataFrame(
+            [{
+                "feature_id": "fw_1",
+                "target_type": "sidewalk",
+                "surface": "concrete",
+                "width_m": None,
+                "width_status": "unknown",
+                "wheelchair": "unknown",
+                "accessibility_evidence_class": "walkable_unverified",
+                "geometry": LineString([(100.535, 13.73), (100.545, 13.73)]),
+            }],
+            crs="EPSG:4326",
+        )
+        empty = gpd.GeoDataFrame(geometry=[], crs="EPSG:4326")
+        agg_min = aggregate_by_district({"districts": districts, "footways": fw_minimal, "crossings": empty, "stairs": empty, "barriers": empty, "roads": empty})
+        for col in (
+            "traffy_obstacle_count",
+            "traffy_open_count",
+            "cv_verified_segments",
+            "cv_width_measured_segments",
+            "cv_curb_ramp_detections",
+            "cv_tactile_detections",
+            "ml_enriched_segments",
+        ):
+            assert int(agg_min.loc[0, col]) == 0
+
+        fw_rich = fw_minimal.copy()
+        fw_rich["width_m"] = 2.0
+        fw_rich["width_status"] = "cv_measured"
+        fw_rich["traffy_obstacle_count"] = 3
+        fw_rich["traffy_open_count"] = 2
+        fw_rich["cv_verified"] = True
+        fw_rich["cv_curb_ramp"] = True
+        fw_rich["cv_tactile_detected"] = True
+        fw_rich["ml_predicted_width_m"] = 2.1
+        fw_rich["ml_enrichment_confidence"] = 0.85
+
+        agg_rich = aggregate_by_district({"districts": districts, "footways": fw_rich, "crossings": empty, "stairs": empty, "barriers": empty, "roads": empty})
+        assert int(agg_rich.loc[0, "traffy_obstacle_count"]) == 3
+        assert int(agg_rich.loc[0, "traffy_open_count"]) == 2
+        assert int(agg_rich.loc[0, "cv_verified_segments"]) == 1
+        assert int(agg_rich.loc[0, "cv_width_measured_segments"]) == 1
+        assert int(agg_rich.loc[0, "cv_curb_ramp_detections"]) == 1
+        assert int(agg_rich.loc[0, "cv_tactile_detections"]) == 1
+        assert int(agg_rich.loc[0, "ml_enriched_segments"]) == 1
+
+        scored = compute_district_accessibility_scores(agg_rich)
+        audit = analyze_bangkok_data_gaps_and_errors(
+            {"footways": fw_rich, "crossings": empty, "stairs": empty, "roads": empty},
+            scored,
+        )
+        assert "footway_width_unknown_pct" in audit["attribute_missingness_pct"]
+        pfc = audit["post_fusion_coverage"]
+        assert pfc["raw_osm_width_measured_count"] == 0
+        assert pfc["cv_width_measured_count"] == 1
+        assert pfc["ml_predicted_width_count"] == 1
+
+    def test_validation_label_preservation_and_unclear_count(self, tmp_path: Path) -> None:
+        import pandas as pd
+        from src.evaluation.validation import (
+            compute_validation_metrics,
+            preserve_existing_validation_labels,
+        )
+
+        existing_csv = tmp_path / "validation_sample_template.csv"
+        pd.DataFrame([
+            {
+                "sample_id": "FO_001",
+                "sample_domain": "footway_accessibility",
+                "feature_id": "fw_keep_yes",
+                "confidence_stratum": "high",
+                "predicted_accessibility_class": "verified_wheelchair",
+                "predicted_sidewalk_exists": "unknown",
+                "ground_truth_accessible": "yes",
+                "ground_truth_sidewalk_exists": "",
+                "ground_truth_curb_ramp": "yes",
+                "ground_truth_width_ok": "yes",
+                "auditor_notes": "Verified on Street View",
+            },
+            {
+                "sample_id": "FO_002",
+                "sample_domain": "footway_accessibility",
+                "feature_id": "fw_unclear",
+                "confidence_stratum": "low",
+                "predicted_accessibility_class": "walkable_unverified",
+                "predicted_sidewalk_exists": "unknown",
+                "ground_truth_accessible": "unclear",
+                "ground_truth_sidewalk_exists": "",
+                "ground_truth_curb_ramp": "",
+                "ground_truth_width_ok": "",
+                "auditor_notes": "Tree blocked camera",
+            },
+            {
+                "sample_id": "FO_999",
+                "sample_domain": "footway_accessibility",
+                "feature_id": "fw_dropped_from_new_sample",
+                "confidence_stratum": "medium",
+                "predicted_accessibility_class": "verified_wheelchair",
+                "predicted_sidewalk_exists": "unknown",
+                "ground_truth_accessible": "no",
+                "ground_truth_sidewalk_exists": "",
+                "ground_truth_curb_ramp": "no",
+                "ground_truth_width_ok": "no",
+                "auditor_notes": "Keep even if resampling shifts",
+            },
+        ]).to_csv(existing_csv, index=False)
+
+        new_df = pd.DataFrame([
+            {
+                "sample_id": "FO_001",
+                "sample_domain": "footway_accessibility",
+                "feature_id": "fw_keep_yes",
+                "confidence_stratum": "high",
+                "predicted_accessibility_class": "verified_wheelchair",
+                "predicted_sidewalk_exists": "unknown",
+                "ground_truth_accessible": "",
+                "ground_truth_sidewalk_exists": "",
+                "ground_truth_curb_ramp": "",
+                "ground_truth_width_ok": "",
+                "auditor_notes": "",
+            },
+            {
+                "sample_id": "FO_002",
+                "sample_domain": "footway_accessibility",
+                "feature_id": "fw_unclear",
+                "confidence_stratum": "low",
+                "predicted_accessibility_class": "walkable_unverified",
+                "predicted_sidewalk_exists": "unknown",
+                "ground_truth_accessible": "",
+                "ground_truth_sidewalk_exists": "",
+                "ground_truth_curb_ramp": "",
+                "ground_truth_width_ok": "",
+                "auditor_notes": "",
+            },
+        ])
+
+        merged = preserve_existing_validation_labels(new_df, existing_csv)
+        assert len(merged) == 3
+        by_fid = merged.set_index("feature_id")
+        assert by_fid.loc["fw_keep_yes", "ground_truth_accessible"] == "yes"
+        assert by_fid.loc["fw_keep_yes", "auditor_notes"] == "Verified on Street View"
+        assert by_fid.loc["fw_unclear", "ground_truth_accessible"] == "unclear"
+        assert by_fid.loc["fw_dropped_from_new_sample", "ground_truth_accessible"] == "no"
+
+        metrics = compute_validation_metrics(merged)
+        assert metrics["status"] == "evaluated"
+        assert metrics["n_unclear"] == 1
+        assert metrics["footway_wheelchair_verification"]["n_labeled"] == 2
+        assert metrics["footway_wheelchair_verification"]["n_unclear"] == 1
+        assert metrics["footway_wheelchair_verification"]["tp"] == 1
+        assert metrics["footway_wheelchair_verification"]["fp"] == 1
+
+    def test_metrics_loads_optional_experiment_summaries(self, tmp_path: Path) -> None:
+        import json
+
+        (tmp_path / "traffy_summary.json").write_text(json.dumps({"total_obstacles": 42}), encoding="utf-8")
+        (tmp_path / "bangkok_validation_metrics.json").write_text(json.dumps({"status": "evaluated", "n_unclear": 3}), encoding="utf-8")
+        empty = gpd.GeoDataFrame(geometry=[], crs="EPSG:4326")
+        scored = gpd.GeoDataFrame(
+            [{
+                "district_name_en": "Pathum Wan",
+                "area_km2": 8.0,
+                "footway_length_km": 20.0,
+                "road_length_km": 50.0,
+                "verified_wheelchair_km": 2.0,
+                "bicycle_shared_km": 1.0,
+                "wheelchair_accessibility_score": 55.0,
+                "accessibility_score": 55.0,
+                "bicycle_mobility_score": 30.0,
+                "data_confidence_score": 70.0,
+                "accessibility_rank": 1,
+                "accessibility_grade": "C (Moderate)",
+                "geometry": None,
+            }],
+            crs="EPSG:4326",
+        )
+        summary = compute_citywide_evaluation_summary(
+            scored,
+            {"footways": empty, "crossings": empty, "stairs": empty, "barriers": empty, "roads": empty},
+            {},
+            experiments_dir=tmp_path,
+        )
+        assert summary["traffy_summary"] == {"total_obstacles": 42}
+        assert summary["validation_accuracy_summary"] == {"status": "evaluated", "n_unclear": 3}
+        assert "cv_model_summary" not in summary

@@ -33,6 +33,21 @@ DEFAULT_USER_AGENT = os.getenv(
     "BangkokSidewalkAccessibility/0.3 (academic research project; https://github.com/lelouchlynx/bangkok-sidewalk-accessibility)",
 )
 
+GEOFABRIK_THAILAND_PBF_URL = "https://download.geofabrik.de/asia/thailand-latest.osm.pbf"
+GEOFABRIK_THAILAND_MD5_URL = "https://download.geofabrik.de/asia/thailand-latest.osm.pbf.md5"
+
+
+def get_geofabrik_thailand_metadata() -> Dict[str, str]:
+    """Return official Geofabrik Thailand OSM PBF extract metadata."""
+    return {
+        "region": "Thailand",
+        "extract_name": "thailand-latest.osm.pbf",
+        "pbf_url": GEOFABRIK_THAILAND_PBF_URL,
+        "md5_url": GEOFABRIK_THAILAND_MD5_URL,
+        "license": "ODbL 1.0 (https://opendatacommons.org/licenses/odbl/)",
+        "attribution": "© OpenStreetMap contributors / Geofabrik GmbH",
+    }
+
 
 class OverpassClient:
     """Client for executing Overpass QL queries with failover and retries."""
@@ -227,6 +242,26 @@ map_to_area -> .bkk;
   way["highway"~"^(residential|service|unclassified)$"]["sidewalk:left"](area.bkk);
   way["highway"~"^(residential|service|unclassified)$"]["sidewalk:right"](area.bkk);
   way["highway"~"^(residential|service|unclassified)$"]["cycleway"](area.bkk);
+);
+out geom;
+"""
+
+
+def build_bangkok_all_roads_query(bangkok_relation_id: int = 92277) -> str:
+    """
+    Construct Overpass query for ALL Bangkok drivable and shared road classes
+    (primary, secondary, tertiary, unclassified, residential, service,
+    living_street, pedestrian) without sidewalk tag pre-filtering.
+
+    Note: For citywide full extracts on 8GB RAM laptops, prefer clipping the
+    Geofabrik Thailand PBF (`GEOFABRIK_THAILAND_PBF_URL`) locally instead of
+    pulling all Bangkok residential ways in a single Overpass HTTP call.
+    """
+    return f"""[out:json][timeout:300];
+rel({bangkok_relation_id});
+map_to_area -> .bkk;
+(
+  way["highway"~"^(primary|secondary|tertiary|unclassified|residential|service|living_street|pedestrian)$"](area.bkk);
 );
 out geom;
 """

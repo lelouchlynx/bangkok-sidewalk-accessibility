@@ -18,6 +18,12 @@ from src.computer_vision.fusion import (
     fuse_cv_and_ground_truth_with_layers,
     generate_cv_ground_truth_geodataframe,
 )
+from src.computer_vision.inference import (
+    ML_ENRICHMENT_COLUMNS,
+    SidewalkMultitaskInference,
+    load_osm_tag_enrichment,
+    load_real_cv_detections,
+)
 from src.computer_vision.preprocess import (
     extract_lower_roadway_roi,
     normalize_image_array,
@@ -39,6 +45,10 @@ __all__ = [
     "generate_cv_ground_truth_geodataframe",
     "GROUND_TRUTH_CORRIDORS",
     "CV_DETECTIONS_CATALOG",
+    "ML_ENRICHMENT_COLUMNS",
+    "SidewalkMultitaskInference",
+    "load_osm_tag_enrichment",
+    "load_real_cv_detections",
     "extract_lower_roadway_roi",
     "normalize_image_array",
     "validate_imagery_metadata",

@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import logging
 from pathlib import Path
@@ -34,7 +35,11 @@ from src.data.download import download_bangkok_osm, download_lumphini_osm
 from src.data.ingest import export_geojson, process_bangkok_osm, process_lumphini_osm
 from src.evaluation.error_analysis import analyze_bangkok_data_gaps_and_errors
 from src.evaluation.metrics import compute_citywide_evaluation_summary
-from src.evaluation.validation import generate_stratified_validation_sample
+from src.evaluation.validation import (
+    compute_validation_metrics,
+    generate_stratified_validation_sample,
+    preserve_existing_validation_labels,
+)
 from src.geospatial.load import load_bangkok_layers, load_lumphini_layers
 from src.geospatial.maps import (
     create_bangkok_choropleth_static_map,
@@ -59,12 +64,18 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("BangkokPipeline")
 
 
-def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = False) -> dict:
+def run_full_bangkok_pipeline(
+    skip_download: bool = False,
+    skip_ingest: bool = False,
+    skip_heavy_plots: bool = False,
+) -> dict:
     """Execute the complete end-to-end Bangkok & Lumphini accessibility intelligence pipeline."""
     raw_lumphini_dir = PROJECT_ROOT / "data/raw/osm"
     proc_lumphini_dir = PROJECT_ROOT / "data/processed/osm"
     raw_bangkok_dir = PROJECT_ROOT / "data/raw/osm/bangkok"
     proc_bangkok_dir = PROJECT_ROOT / "data/processed/osm/bangkok"
+    proc_traffy_dir = PROJECT_ROOT / "data/processed/traffy"
+    proc_cv_dir = PROJECT_ROOT / "data/processed/cv"
     figures_dir = PROJECT_ROOT / "reports/figures"
     experiments_dir = PROJECT_ROOT / "experiments"
     experiments_dir.mkdir(parents=True, exist_ok=True)
@@ -83,16 +94,58 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
         logger.info("=== STEP 2: INGESTING LUMPHINI & BANGKOK-WIDE GEOJSON LAYERS ===")
         process_lumphini_osm(raw_osm_dir=raw_lumphini_dir, processed_osm_dir=proc_lumphini_dir)
         process_bangkok_osm(raw_bangkok_dir=raw_bangkok_dir, processed_bangkok_dir=proc_bangkok_dir)
+        gc.collect()
     else:
         logger.info("=== STEP 2: SKIPPING INGESTION (USING CACHED PROCESSED LAYERS) ===")
 
     lumphini_layers = load_lumphini_layers(proc_lumphini_dir, to_utm=False)
     bangkok_layers = load_bangkok_layers(proc_bangkok_dir, to_utm=False)
 
-    # 2.5. Fuse Computer Vision Detections and Ground-Truth Audits BEFORE Aggregation & Scoring
-    logger.info("=== STEP 2.5: FUSING CV DETECTIONS & GROUND-TRUTH FIELD AUDITS ===")
-    bangkok_layers = fuse_cv_and_ground_truth_with_layers(bangkok_layers)
-    lumphini_layers = fuse_cv_and_ground_truth_with_layers(lumphini_layers)
+    # Discover optional real Traffy / CV / OSM-enrichment artifacts on disk
+    def _first_present(candidates: list[Path]) -> Path | None:
+        return next((p for p in candidates if p.exists()), None)
+
+    cv_det_path = _first_present([
+        proc_cv_dir / "bangkok_cv_detections.geojson.gz",
+        proc_cv_dir / "bangkok_cv_detections.geojson",
+        proc_cv_dir / "bangkok_cv_detections.parquet",
+    ])
+    traffy_obs_path = _first_present([
+        proc_traffy_dir / "bangkok_traffy_obstacles.sqlite",
+        proc_traffy_dir / "bangkok_traffy_obstacles.geojson.gz",
+        proc_traffy_dir / "bangkok_traffy_obstacles.geojson",
+        proc_traffy_dir / "bangkok_traffy_obstacles.parquet",
+    ])
+    enrich_path = _first_present([
+        proc_cv_dir / "bangkok_osm_tag_enrichment.parquet",
+        proc_cv_dir / "bangkok_osm_tag_enrichment.csv.gz",
+        proc_cv_dir / "bangkok_osm_tag_enrichment.csv",
+    ])
+    logger.info(
+        "Optional real artifacts discovered: cv_detections=%s, traffy_obstacles=%s, osm_enrichment=%s",
+        cv_det_path,
+        traffy_obs_path,
+        enrich_path,
+    )
+
+    # 2.5. Fuse Ground-Truth Audits & Optional Real Traffy/CV/ML Artifacts BEFORE Aggregation & Scoring
+    logger.info("=== STEP 2.5: FUSING REAL CV DETECTIONS, TRAFFY OBSTACLES & GROUND-TRUTH AUDITS ===")
+    bangkok_layers = fuse_cv_and_ground_truth_with_layers(
+        bangkok_layers,
+        enable_prototype_cv=False,
+        cv_detections_path=cv_det_path,
+        traffy_obstacles_path=traffy_obs_path,
+        osm_enrichment_path=enrich_path,
+        auto_discover_artifacts=False,
+    )
+    lumphini_layers = fuse_cv_and_ground_truth_with_layers(
+        lumphini_layers,
+        enable_prototype_cv=False,
+        cv_detections_path=cv_det_path,
+        traffy_obstacles_path=traffy_obs_path,
+        osm_enrichment_path=enrich_path,
+        auto_discover_artifacts=False,
+    )
 
     # Persist updated GeoDataFrames with fused attributes
     export_geojson(bangkok_layers["footways"], proc_bangkok_dir / "bangkok_footways.geojson")
@@ -100,6 +153,7 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
     export_geojson(bangkok_layers["combined_network"], proc_bangkok_dir / "bangkok_pedestrian_network_combined.geojson")
     if "cv_ground_truth" in bangkok_layers:
         export_geojson(bangkok_layers["cv_ground_truth"], proc_bangkok_dir / "bangkok_cv_ground_truth.geojson")
+    gc.collect()
 
     # 3. Aggregate & Score All 50 Bangkok Districts
     logger.info("=== STEP 3: AGGREGATING & SCORING ALL 50 BANGKOK DISTRICTS ===")
@@ -116,6 +170,8 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
     results_csv_path = experiments_dir / "results.csv"
     results_df.to_csv(results_csv_path, index=False, encoding="utf-8")
     logger.info("Saved 50-district scored table to %s", results_csv_path)
+    del gdf_districts_agg
+    gc.collect()
 
     # 4. Build Pedestrian Graphs & Run Wheelchair Routing Suite
     logger.info("=== STEP 4: BUILDING PEDESTRIAN GRAPHS & WHEELCHAIR ROUTING ===")
@@ -141,13 +197,30 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
         r["od_id"] = item["od_id"]
         r["name"] = item["name"]
         od_routes_payload.append(r)
+    gc.collect()
 
-    # 5. System-Wide Evaluation & Error Analysis
-    logger.info("=== STEP 5: COMPUTING EVALUATION METRICS & ERROR ANALYSIS ===")
+    # 5. Export Stratified Street View Validation Template (Preserving Human Labels) & Metrics
+    logger.info("=== STEP 5: VALIDATION PRESERVATION, EVALUATION METRICS & ERROR ANALYSIS ===")
+    val_csv_path = experiments_dir / "validation_sample_template.csv"
+    val_metrics_path = experiments_dir / "bangkok_validation_metrics.json"
+    val_df = generate_stratified_validation_sample(bangkok_layers, gdf_scored_districts, n_total=180, random_state=42)
+    val_df = preserve_existing_validation_labels(val_df, val_csv_path)
+    val_df.to_csv(val_csv_path, index=False, encoding="utf-8")
+    val_metrics = compute_validation_metrics(val_df)
+    val_metrics_path.write_text(json.dumps(val_metrics, indent=2, ensure_ascii=False), encoding="utf-8")
+    logger.info(
+        "Saved stratified Street View validation sheet (%d points) to %s and metrics (status=%s) to %s",
+        len(val_df),
+        val_csv_path,
+        val_metrics.get("status"),
+        val_metrics_path,
+    )
+
     eval_summary = compute_citywide_evaluation_summary(
         gdf_scored_districts=gdf_scored_districts,
         bangkok_layers=bangkok_layers,
         network_stats=bangkok_net_stats,
+        experiments_dir=experiments_dir,
     )
     eval_summary["lumphini_network_continuity"] = lumphini_net_stats
 
@@ -161,40 +234,38 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
     eval_json_path.write_text(json.dumps(eval_summary, indent=2, ensure_ascii=False), encoding="utf-8")
     error_json_path.write_text(json.dumps(error_audit, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    # Export stratified Street View validation template (unlabeled for honest human audit)
-    val_df = generate_stratified_validation_sample(bangkok_layers, gdf_scored_districts, n_total=180, random_state=42)
-    val_csv_path = experiments_dir / "validation_sample_template.csv"
-    val_df.to_csv(val_csv_path, index=False, encoding="utf-8")
-    logger.info("Saved stratified Street View validation sheet (%d points) to %s", len(val_df), val_csv_path)
-
     # 6. Generate Cartographic Maps & Diagnostic Figures
-    logger.info("=== STEP 6: GENERATING MAPS & DIAGNOSTIC VISUALIZATIONS ===")
-    generate_all_maps(processed_osm_dir=proc_lumphini_dir, figures_dir=figures_dir)
-    create_bangkok_districts_interactive_map(
-        gdf_scored_districts=gdf_scored_districts,
-        bangkok_layers=bangkok_layers,
-        G_lumphini=G_lumphini,
-        output_html_path=figures_dir / "bangkok_50_districts_accessibility_map.html",
-    )
-    create_bangkok_choropleth_static_map(
-        gdf_scored_districts=gdf_scored_districts,
-        output_png_path=figures_dir / "bangkok_50_districts_choropleth.png",
-    )
-    plot_district_rankings(
-        gdf_scored_districts=gdf_scored_districts,
-        output_path=figures_dir / "bangkok_district_rankings_chart.png",
-    )
-    plot_evidence_and_gap_diagnostics(
-        gdf_scored_districts=gdf_scored_districts,
-        eval_summary=eval_summary,
-        error_audit=error_audit,
-        od_df=od_df,
-        output_path=figures_dir / "bangkok_evidence_and_barriers_breakdown.png",
-    )
-    plot_wheelchair_vs_bicycle_and_quadrant(
-        gdf_scored_districts=gdf_scored_districts,
-        output_path=figures_dir / "bangkok_wheelchair_vs_bicycle_quadrant.png",
-    )
+    if not skip_heavy_plots:
+        logger.info("=== STEP 6: GENERATING MAPS & DIAGNOSTIC VISUALIZATIONS ===")
+        generate_all_maps(processed_osm_dir=proc_lumphini_dir, figures_dir=figures_dir)
+        create_bangkok_districts_interactive_map(
+            gdf_scored_districts=gdf_scored_districts,
+            bangkok_layers=bangkok_layers,
+            G_lumphini=G_lumphini,
+            output_html_path=figures_dir / "bangkok_50_districts_accessibility_map.html",
+        )
+        create_bangkok_choropleth_static_map(
+            gdf_scored_districts=gdf_scored_districts,
+            output_png_path=figures_dir / "bangkok_50_districts_choropleth.png",
+        )
+        plot_district_rankings(
+            gdf_scored_districts=gdf_scored_districts,
+            output_path=figures_dir / "bangkok_district_rankings_chart.png",
+        )
+        plot_evidence_and_gap_diagnostics(
+            gdf_scored_districts=gdf_scored_districts,
+            eval_summary=eval_summary,
+            error_audit=error_audit,
+            od_df=od_df,
+            output_path=figures_dir / "bangkok_evidence_and_barriers_breakdown.png",
+        )
+        plot_wheelchair_vs_bicycle_and_quadrant(
+            gdf_scored_districts=gdf_scored_districts,
+            output_path=figures_dir / "bangkok_wheelchair_vs_bicycle_quadrant.png",
+        )
+        gc.collect()
+    else:
+        logger.info("=== STEP 6: SKIPPING HEAVY MAPS & PLOTS (--skip-heavy-plots) ===")
 
     # 7. Build Interactive Analytics Web Application
     logger.info("=== STEP 7: BUILDING INTERACTIVE ANALYTICS APPLICATION ===")
@@ -228,6 +299,7 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
     for d in eval_summary["bottom_5_districts"]:
         print(f"      - {d['district_name_en']}: {d['accessibility_score']:.2f} ({d['accessibility_grade']})")
     print(f"  • Validation Sheet Generated:      {val_csv_path}")
+    print(f"  • Validation Metrics Exported:     {val_metrics_path}")
     print(f"  • Interactive Dashboard Built:     {dashboard_path}")
     print("=" * 78)
 
@@ -238,6 +310,7 @@ def run_full_bangkok_pipeline(skip_download: bool = False, skip_ingest: bool = F
         "eval_json": eval_json_path,
         "error_json": error_json_path,
         "validation_csv": val_csv_path,
+        "validation_metrics_json": val_metrics_path,
         "dashboard_html": dashboard_path,
     }
 
@@ -254,8 +327,17 @@ def main() -> None:
         action="store_true",
         help="Use existing cached processed GeoJSON layers without re-ingesting raw OSM data.",
     )
+    parser.add_argument(
+        "--skip-heavy-plots",
+        action="store_true",
+        help="Skip generating heavy interactive HTML/PNG maps and diagnostic plots to reduce RAM usage.",
+    )
     args = parser.parse_args()
-    run_full_bangkok_pipeline(skip_download=args.skip_download, skip_ingest=args.skip_ingest)
+    run_full_bangkok_pipeline(
+        skip_download=args.skip_download,
+        skip_ingest=args.skip_ingest,
+        skip_heavy_plots=args.skip_heavy_plots,
+    )
 
 
 if __name__ == "__main__":

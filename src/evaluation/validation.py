@@ -9,6 +9,7 @@ populate ground-truth columns from Street View panoramas or field audits.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Dict, List
 
 import geopandas as gpd
@@ -16,6 +17,25 @@ import numpy as np
 import pandas as pd
 
 from src.geospatial.spatial_join import assign_districts_to_features
+
+VALIDATION_LABEL_COLUMNS: tuple[str, ...] = (
+    "ground_truth_accessible",
+    "ground_truth_sidewalk_exists",
+    "ground_truth_curb_ramp",
+    "ground_truth_width_ok",
+    "auditor_notes",
+)
+
+UNCLEAR_LABEL_VALUES = frozenset({
+    "unclear",
+    "unsure",
+    "unknown",
+    "ambiguous",
+    "unreadable",
+    "skip",
+    "n/a",
+    "?",
+})
 
 
 def _assign_confidence_tertiles(gdf_scored: gpd.GeoDataFrame) -> Dict[str, str]:
@@ -165,8 +185,99 @@ def generate_stratified_validation_sample(
     return pd.DataFrame(records)
 
 
-def _binary_classification_stats(y_true: pd.Series, y_pred: pd.Series) -> Dict[str, Any]:
-    """Compute confusion counts plus precision, recall, F1, and accuracy."""
+def preserve_existing_validation_labels(
+    new_df: pd.DataFrame,
+    existing_csv_path: Path | str,
+) -> pd.DataFrame:
+    """
+    Merge any previously human-annotated validation rows from `existing_csv_path`
+    into `new_df` so re-running the pipeline NEVER wipes populated
+    `ground_truth_*` labels or `auditor_notes`.
+
+    Matches rows by `(sample_domain, feature_id)` when both columns exist,
+    falling back to `feature_id`. Any previously labeled rows that are absent
+    from `new_df` are appended so human audit work is never lost.
+    """
+    path = Path(existing_csv_path)
+    out = new_df.copy()
+    if not path.exists() or path.stat().st_size == 0:
+        return out
+
+    try:
+        prev = pd.read_csv(path, dtype=str, keep_default_na=False)
+    except Exception:
+        return out
+
+    if prev.empty or "feature_id" not in prev.columns:
+        return out
+
+    label_cols = [c for c in VALIDATION_LABEL_COLUMNS if c in prev.columns]
+    if not label_cols:
+        return out
+
+    def _row_has_label(row: pd.Series) -> bool:
+        return any(str(row.get(c, "")).strip() != "" for c in label_cols)
+
+    use_domain_key = "sample_domain" in prev.columns and "sample_domain" in out.columns
+
+    def _make_key(domain_val: Any, fid_val: Any) -> tuple[str, str]:
+        d = str(domain_val).strip() if use_domain_key else ""
+        return (d, str(fid_val).strip())
+
+    prev_labeled_by_key: Dict[tuple[str, str], Dict[str, Any]] = {}
+    prev_labeled_rows: Dict[tuple[str, str], Dict[str, str]] = {}
+    for _, row in prev.iterrows():
+        if not _row_has_label(row):
+            continue
+        key = _make_key(row.get("sample_domain", ""), row.get("feature_id", ""))
+        if not key[1]:
+            continue
+        prev_labeled_by_key[key] = {c: str(row.get(c, "")) for c in label_cols}
+        prev_labeled_rows[key] = {k: str(v) for k, v in row.items()}
+
+    if not prev_labeled_by_key:
+        return out
+
+    for col in label_cols:
+        if col not in out.columns:
+            out[col] = ""
+        else:
+            out[col] = out[col].fillna("").astype(str)
+
+    matched_keys: set[tuple[str, str]] = set()
+    for idx in out.index:
+        key = _make_key(out.at[idx, "sample_domain"] if use_domain_key else "", out.at[idx, "feature_id"])
+        saved = prev_labeled_by_key.get(key)
+        if saved:
+            matched_keys.add(key)
+            for col, val in saved.items():
+                if val.strip() != "":
+                    out.at[idx, col] = val
+
+    # Append any previously labeled rows not regenerated in new_df
+    extra_rows: List[Dict[str, str]] = []
+    for key, row_dict in prev_labeled_rows.items():
+        if key not in matched_keys:
+            extra_rows.append({c: row_dict.get(c, "") for c in out.columns})
+    if extra_rows:
+        out = pd.concat([out, pd.DataFrame(extra_rows)], ignore_index=True)
+
+    return out
+
+
+def _count_unclear_labels(series: pd.Series) -> int:
+    """Count rows explicitly marked unclear/ambiguous/unsure by human auditors."""
+    if series.empty:
+        return 0
+    return int(series.fillna("").astype(str).str.strip().str.lower().isin(UNCLEAR_LABEL_VALUES).sum())
+
+
+def _binary_classification_stats(
+    y_true: pd.Series,
+    y_pred: pd.Series,
+    n_unclear: int = 0,
+) -> Dict[str, Any]:
+    """Compute confusion counts plus precision, recall, F1, accuracy, and n_unclear."""
     tp = int(((y_true == 1) & (y_pred == 1)).sum())
     fp = int(((y_true == 0) & (y_pred == 1)).sum())
     fn = int(((y_true == 1) & (y_pred == 0)).sum())
@@ -180,6 +291,7 @@ def _binary_classification_stats(y_true: pd.Series, y_pred: pd.Series) -> Dict[s
 
     return {
         "n_labeled": total,
+        "n_unclear": int(n_unclear),
         "tp": tp,
         "fp": fp,
         "fn": fn,
@@ -209,41 +321,57 @@ def _parse_bool_label(series: pd.Series) -> pd.Series:
 def compute_validation_metrics(df_labeled: pd.DataFrame) -> Dict[str, Any]:
     """
     Evaluate empirical Street View precision/recall from a human-annotated validation CSV.
+    Tracks `n_unclear` explicitly without silently dropping ambiguous rows from the count.
     """
     if df_labeled.empty:
-        return {"status": "empty_dataset", "total_rows": 0}
+        return {"status": "empty_dataset", "total_rows": 0, "n_unclear": 0}
 
     summary: Dict[str, Any] = {
         "total_rows": len(df_labeled),
-        "footway_wheelchair_verification": {"n_labeled": 0},
-        "road_sidewalk_inference": {"n_labeled": 0},
+        "n_unclear": 0,
+        "footway_wheelchair_verification": {"n_labeled": 0, "n_unclear": 0},
+        "road_sidewalk_inference": {"n_labeled": 0, "n_unclear": 0},
         "by_confidence_stratum": {},
     }
 
     # 1. Footway verified_wheelchair evaluation
     fw_sub = df_labeled[df_labeled["sample_domain"] == "footway_accessibility"].copy()
+    fw_unclear = 0
     if not fw_sub.empty and "ground_truth_accessible" in fw_sub.columns:
+        fw_unclear = _count_unclear_labels(fw_sub["ground_truth_accessible"])
         fw_sub["_gt"] = _parse_bool_label(fw_sub["ground_truth_accessible"])
         fw_valid = fw_sub.dropna(subset=["_gt"]).copy()
         if not fw_valid.empty:
             y_true = fw_valid["_gt"].astype(int)
             y_pred = (fw_valid["predicted_accessibility_class"] == "verified_wheelchair").astype(int)
-            summary["footway_wheelchair_verification"] = _binary_classification_stats(y_true, y_pred)
+            summary["footway_wheelchair_verification"] = _binary_classification_stats(y_true, y_pred, n_unclear=fw_unclear)
+        else:
+            summary["footway_wheelchair_verification"] = {"n_labeled": 0, "n_unclear": fw_unclear}
 
     # 2. Road spatial sidewalk inference evaluation
     rd_sub = df_labeled[df_labeled["sample_domain"] == "road_sidewalk_inference"].copy()
+    rd_unclear = 0
     if not rd_sub.empty and "ground_truth_sidewalk_exists" in rd_sub.columns:
+        rd_unclear = _count_unclear_labels(rd_sub["ground_truth_sidewalk_exists"])
         rd_sub["_gt"] = _parse_bool_label(rd_sub["ground_truth_sidewalk_exists"])
         rd_valid = rd_sub.dropna(subset=["_gt"]).copy()
         if not rd_valid.empty:
             y_true = rd_valid["_gt"].astype(int)
             y_pred = (rd_valid["predicted_sidewalk_exists"] == "yes").astype(int)
-            summary["road_sidewalk_inference"] = _binary_classification_stats(y_true, y_pred)
+            summary["road_sidewalk_inference"] = _binary_classification_stats(y_true, y_pred, n_unclear=rd_unclear)
             for stratum, grp in rd_valid.groupby("confidence_stratum"):
                 gt_s = grp["_gt"].astype(int)
                 pr_s = (grp["predicted_sidewalk_exists"] == "yes").astype(int)
-                summary["by_confidence_stratum"][str(stratum)] = _binary_classification_stats(gt_s, pr_s)
+                raw_stratum_unclear = _count_unclear_labels(
+                    rd_sub.loc[rd_sub["confidence_stratum"] == stratum, "ground_truth_sidewalk_exists"]
+                )
+                summary["by_confidence_stratum"][str(stratum)] = _binary_classification_stats(
+                    gt_s, pr_s, n_unclear=raw_stratum_unclear
+                )
+        else:
+            summary["road_sidewalk_inference"] = {"n_labeled": 0, "n_unclear": rd_unclear}
 
+    summary["n_unclear"] = int(fw_unclear + rd_unclear)
     n_total_labeled = (
         summary["footway_wheelchair_verification"]["n_labeled"]
         + summary["road_sidewalk_inference"]["n_labeled"]

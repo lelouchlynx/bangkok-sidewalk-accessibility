@@ -92,5 +92,92 @@ paths:
   raw_traffy_dir: "data/raw/traffy"
   processed_osm_dir: "data/processed/osm"
   processed_bangkok_dir: "data/processed/osm/bangkok"
+  processed_traffy_dir: "data/processed/traffy"
+  processed_cv_dir: "data/processed/cv"
+  processed_network_dir: "data/processed/network"
+  models_dir: "models"
+  annotations_dir: "data/annotations"
   reports_dir: "reports"
   figures_dir: "reports/figures"
+
+geofabrik:
+  thailand_pbf_url: "https://download.geofabrik.de/asia/thailand-latest.osm.pbf"
+  thailand_md5_url: "https://download.geofabrik.de/asia/thailand-latest.osm.pbf.md5"
+  local_pbf_path: "data/raw/osm/thailand-latest.osm.pbf"
+  bangkok_clip_bbox:
+    south: 13.4900
+    west: 100.3200
+    north: 13.9600
+    east: 100.9400
+  license: "ODbL 1.0"
+
+traffy:
+  raw_csv_path: "data/raw/traffy/bangkok_traffy.csv"
+  processed_sqlite_path: "data/processed/traffy/bangkok_traffy_obstacles.sqlite"
+  processed_geojson_gz_path: "data/processed/traffy/bangkok_traffy_obstacles.geojson.gz"
+  api_base_url: "https://publicapi.traffy.in.th/teamchadchart-stat-api/geojson/v1"
+  snap_max_distance_m: 25.0
+  chunk_size: 50000
+  categories:
+    - vendor_encroachment
+    - parked_vehicle_on_sidewalk
+    - damaged_or_uneven_pavement
+    - utility_or_infrastructure_obstruction
+    - missing_or_blocked_curb_ramp
+    - flooding_or_drainage_hazard
+    - crossing_or_footbridge_hazard
+    - bike_lane_obstruction
+
+street_imagery:
+  manifest_path: "data/processed/cv/bangkok_street_imagery_manifest.parquet"
+  mapillary:
+    enabled: true
+    api_base_url: "https://graph.mapillary.com"
+    access_token_env: "MAPILLARY_ACCESS_TOKEN"
+    default_limit: 100
+  kartaview:
+    enabled: true
+    api_base_url: "https://api.openstreetcam.org/2.0"
+    requires_token: false
+    default_limit: 100
+  traffy_photo_fallback:
+    enabled: true
+    max_photos_per_district: 200
+
+cv_model:
+  enable_prototype_cv: false
+  onnx_model_path: "models/bangkok_sidewalk_multitask_v1.onnx"
+  torch_model_path: "models/bangkok_sidewalk_multitask_v1.pt"
+  detections_geojson_gz_path: "data/processed/cv/bangkok_cv_detections.geojson.gz"
+  detections_geojson_path: "data/processed/cv/bangkok_cv_detections.geojson"
+  osm_tag_enrichment_path: "data/processed/cv/bangkok_osm_tag_enrichment.parquet"
+  min_detection_confidence: 0.50
+  curb_ramp_confidence_threshold: 0.80
+  snap_tolerance_m: 15.0
+  device: "cpu"
+
+validation:
+  sample_csv_path: "experiments/validation_sample_template.csv"
+  metrics_json_path: "experiments/bangkok_validation_metrics.json"
+  n_total: 180
+  random_state: 42
+  preserve_existing_labels: true
+
+routing_modes:
+  wheelchair:
+    description: "Strict step-free, >=1.50m unobstructed width, cycleways excluded"
+    allow_stairs: false
+    allow_cycleways: false
+    min_width_m: 1.50
+    traffy_severity_penalty: 0.50
+  bicycle:
+    description: "Dedicated cycleways, shared paths, and bicycle-ramped stairs"
+    allow_stairs: false
+    allow_bicycle_ramped_stairs: true
+    allow_cycleways: true
+    traffy_severity_penalty: 0.35
+  ambulatory:
+    description: "All walkable footways, crossings, and stair connectors"
+    allow_stairs: true
+    allow_cycleways: false
+    traffy_severity_penalty: 0.25

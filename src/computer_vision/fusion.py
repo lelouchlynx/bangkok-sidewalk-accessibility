@@ -11,9 +11,11 @@ until real Mapillary / Street View imagery inference is run.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 from shapely.geometry import Point, LineString
 
@@ -22,11 +24,49 @@ from src.accessibility.rules import (
     apply_rules_to_footways,
     sync_combined_network_with_footways,
 )
+from src.computer_vision.inference import (
+    ML_ENRICHMENT_COLUMNS,
+    load_osm_tag_enrichment,
+    load_real_cv_detections,
+)
+from src.data.traffy import (
+    load_traffy_obstacles,
+    snap_traffy_to_segments,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 BANGKOK_UTM_CRS = "EPSG:32647"
+
+DEFAULT_CV_DETECTIONS_PATHS: tuple[Path, ...] = (
+    Path("data/processed/cv/bangkok_cv_detections.geojson.gz"),
+    Path("data/processed/cv/bangkok_cv_detections.geojson"),
+    Path("data/processed/cv/bangkok_cv_detections.parquet"),
+)
+DEFAULT_TRAFFY_OBSTACLES_PATHS: tuple[Path, ...] = (
+    Path("data/processed/traffy/bangkok_traffy_obstacles.sqlite"),
+    Path("data/processed/traffy/bangkok_traffy_obstacles.geojson.gz"),
+    Path("data/processed/traffy/bangkok_traffy_obstacles.geojson"),
+    Path("data/processed/traffy/bangkok_traffy_obstacles.parquet"),
+)
+DEFAULT_OSM_ENRICHMENT_PATHS: tuple[Path, ...] = (
+    Path("data/processed/cv/bangkok_osm_tag_enrichment.parquet"),
+    Path("data/processed/cv/bangkok_osm_tag_enrichment.csv.gz"),
+    Path("data/processed/cv/bangkok_osm_tag_enrichment.csv"),
+)
+
+
+def _resolve_first_existing(explicit: Optional[Path | str], defaults: Sequence[Path], auto_discover: bool) -> Optional[Path]:
+    if explicit is not None:
+        p = Path(explicit)
+        return p if p.exists() else None
+    if not auto_discover:
+        return None
+    for cand in defaults:
+        if cand.exists():
+            return cand
+    return None
 
 # ---------------------------------------------------------------------------
 # Ground-Truth Field Audit Catalog
@@ -267,14 +307,133 @@ def generate_cv_ground_truth_geodataframe(
     return gpd.GeoDataFrame(records, crs="EPSG:4326")
 
 
+def _apply_real_cv_detections_to_footways(
+    fw: gpd.GeoDataFrame,
+    gdf_cv_real: gpd.GeoDataFrame,
+    snap_tolerance_m: float = 15.0,
+) -> gpd.GeoDataFrame:
+    """Spatially fuse real CV detections onto footways without masking <1.50m barriers."""
+    if fw.empty or gdf_cv_real.empty:
+        return fw
+
+    out = fw.copy()
+    if "has_curb_ramp" not in out.columns:
+        out["has_curb_ramp"] = False
+    if "cv_curb_ramp" not in out.columns:
+        out["cv_curb_ramp"] = False
+    if "cv_tactile_detected" not in out.columns:
+        out["cv_tactile_detected"] = False
+    if "cv_verified" not in out.columns:
+        out["cv_verified"] = False
+    if "tactile_paving" not in out.columns:
+        out["tactile_paving"] = "unknown"
+    if "width_m" not in out.columns:
+        out["width_m"] = np.nan
+    if "width_status" not in out.columns:
+        out["width_status"] = "unknown"
+    if "wheelchair_evidence_source" not in out.columns:
+        out["wheelchair_evidence_source"] = "osm_explicit"
+    if "kerb" not in out.columns:
+        out["kerb"] = "unknown"
+    if "accessibility_evidence_class" not in out.columns:
+        out["accessibility_evidence_class"] = "walkable_unverified"
+    if "wheelchair" not in out.columns:
+        out["wheelchair"] = "unknown"
+
+    fw_utm = out.to_crs(BANGKOK_UTM_CRS) if out.crs is not None else out.set_crs("EPSG:4326").to_crs(BANGKOK_UTM_CRS)
+    cv_utm = gdf_cv_real.to_crs(BANGKOK_UTM_CRS) if gdf_cv_real.crs is not None else gdf_cv_real.set_crs("EPSG:4326").to_crs(BANGKOK_UTM_CRS)
+
+    sindex_fw = fw_utm.sindex
+    pt_idx, way_idx = sindex_fw.query(cv_utm.geometry.values, predicate="dwithin", distance=float(snap_tolerance_m))
+    if len(way_idx) == 0:
+        return out
+
+    col_ramp = out.columns.get_loc("has_curb_ramp")
+    col_cv_ramp = out.columns.get_loc("cv_curb_ramp")
+    col_cv_tact = out.columns.get_loc("cv_tactile_detected")
+    col_cv_ver = out.columns.get_loc("cv_verified")
+    col_tact = out.columns.get_loc("tactile_paving")
+    col_kerb = out.columns.get_loc("kerb")
+    col_w = out.columns.get_loc("width_m")
+    col_ws = out.columns.get_loc("width_status")
+    col_src = out.columns.get_loc("wheelchair_evidence_source")
+
+    for w_i, p_i in zip(way_idx.tolist(), pt_idx.tolist()):
+        det = cv_utm.iloc[p_i]
+        out.iloc[w_i, col_cv_ver] = True
+
+        has_ramp = bool(det.get("has_curb_ramp", False))
+        if has_ramp:
+            out.iloc[w_i, col_ramp] = True
+            out.iloc[w_i, col_cv_ramp] = True
+            curr_kerb = str(out.iloc[w_i, col_kerb]).strip().lower()
+            if curr_kerb in ("unknown", "", "none", "nan"):
+                out.iloc[w_i, col_kerb] = "lowered"
+
+        tact_val = str(det.get("tactile_paving", "unknown")).strip().lower()
+        if tact_val in ("yes", "true", "1", "detected"):
+            out.iloc[w_i, col_cv_tact] = True
+            curr_tact = str(out.iloc[w_i, col_tact]).strip().lower()
+            if curr_tact in ("unknown", "", "none", "nan"):
+                out.iloc[w_i, col_tact] = "yes"
+
+        # Fill width ONLY when missing/unknown; tag explicitly as cv_measured (never faking OSM 'measured')
+        est_w = pd.to_numeric(det.get("estimated_width_m"), errors="coerce")
+        curr_w = out.iloc[w_i, col_w]
+        if (curr_w is None or pd.isna(curr_w)) and pd.notna(est_w) and float(est_w) > 0.0:
+            out.iloc[w_i, col_w] = round(float(est_w), 3)
+            out.iloc[w_i, col_ws] = "cv_measured"
+            if str(out.iloc[w_i, col_src]) != "ground_truth_audit":
+                out.iloc[w_i, col_src] = "cv_detection"
+        elif has_ramp and str(out.iloc[w_i, col_src]) not in ("ground_truth_audit", "osm_explicit"):
+            out.iloc[w_i, col_src] = "cv_detection"
+
+    return out
+
+
+def _attach_osm_tag_enrichment(
+    gdf: gpd.GeoDataFrame,
+    df_enrichment: pd.DataFrame,
+) -> gpd.GeoDataFrame:
+    """
+    Attach ML-predicted OSM tag enrichment columns strictly as separate
+    `ml_*` columns. NEVER overwrites `width_m`, `width_status="measured"`,
+    `has_curb_ramp`, `tactile_paving`, `wheelchair`, or `osm_explicit`.
+    """
+    if gdf.empty or df_enrichment.empty or "feature_id" not in gdf.columns:
+        return gdf
+
+    out = gdf.copy()
+    keep_cols = ["feature_id"] + [c for c in ML_ENRICHMENT_COLUMNS if c in df_enrichment.columns]
+    if len(keep_cols) <= 1:
+        return out
+
+    enrich_dedup = df_enrichment[keep_cols].copy()
+    enrich_dedup["feature_id"] = enrich_dedup["feature_id"].astype(str)
+    enrich_dedup = enrich_dedup.drop_duplicates(subset=["feature_id"], keep="last").set_index("feature_id")
+
+    fid_series = out["feature_id"].astype(str)
+    for col in ML_ENRICHMENT_COLUMNS:
+        if col in enrich_dedup.columns:
+            out[col] = fid_series.map(enrich_dedup[col])
+    return out
+
+
 def fuse_cv_and_ground_truth_with_layers(
     layers: Dict[str, gpd.GeoDataFrame],
     snap_tolerance_m: float = 15.0,
     enable_prototype_cv: bool = False,
+    cv_detections_path: Optional[Path | str] = None,
+    traffy_obstacles_path: Optional[Path | str] = None,
+    osm_enrichment_path: Optional[Path | str] = None,
+    auto_discover_artifacts: bool = True,
+    traffy_snap_distance_m: float = 25.0,
 ) -> Dict[str, gpd.GeoDataFrame]:
     """
-    Fuse verified ground-truth field audits (matched strictly by OSM feature_id)
-    and optional prototype CV detections into the pedestrian network GeoDataFrames.
+    Fuse verified ground-truth field audits (matched strictly by OSM feature_id),
+    real CV detections (when present on disk), real Traffy Fondue obstacles
+    (when present on disk), ML OSM tag enrichment predictions (kept strictly in
+    separate `ml_*` columns), and optional prototype CV fixtures into network layers.
     """
     fused_layers = {k: v.copy() for k, v in layers.items()}
     fw = fused_layers.get("footways", gpd.GeoDataFrame()).copy()
@@ -319,7 +478,15 @@ def fuse_cv_and_ground_truth_with_layers(
                 rd.at[idx, "sidewalk_exists"] = gt["sidewalk_exists"]
                 rd.at[idx, "sidewalk_evidence"] = "ground_truth_audit"
 
-    # 3. Spatially Fuse Prototype CV Detections into Footways (only when explicitly enabled)
+    # 3a. Auto-fuse real CV detections when present on disk
+    resolved_cv = _resolve_first_existing(cv_detections_path, DEFAULT_CV_DETECTIONS_PATHS, auto_discover_artifacts)
+    if not fw.empty and resolved_cv is not None:
+        gdf_cv_real = load_real_cv_detections(resolved_cv)
+        if not gdf_cv_real.empty:
+            fw = _apply_real_cv_detections_to_footways(fw, gdf_cv_real, snap_tolerance_m=snap_tolerance_m)
+            logger.info("Fused %d real CV detections from %s into footways.", len(gdf_cv_real), resolved_cv)
+
+    # 3b. Spatially Fuse Prototype CV Detections into Footways (only when explicitly enabled)
     if not fw.empty:
         if enable_prototype_cv and CV_DETECTIONS_CATALOG:
             cv_pts = [
@@ -358,10 +525,34 @@ def fuse_cv_and_ground_truth_with_layers(
                     fw.iloc[w_i, fw.columns.get_loc("wheelchair")] = "yes"
                     fw.iloc[w_i, fw.columns.get_loc("wheelchair_evidence_source")] = "cv_detection"
 
-        # Re-apply unified rules across all footways so < 1.50m widths become barriers
+        # Re-apply unified rules across all footways so < 1.50m widths (OSM or CV) become barriers
         fw = apply_rules_to_footways(fw)
 
-    # 4. Sync Combined Network
+    # 3c. Auto-fuse real Traffy Fondue obstacles (preserves explicit OSM wheelchair=yes)
+    resolved_traffy = _resolve_first_existing(traffy_obstacles_path, DEFAULT_TRAFFY_OBSTACLES_PATHS, auto_discover_artifacts)
+    if resolved_traffy is not None:
+        gdf_traffy = load_traffy_obstacles(resolved_traffy)
+        if not gdf_traffy.empty:
+            if not fw.empty:
+                fw = snap_traffy_to_segments(gdf_traffy, fw, max_dist_m=traffy_snap_distance_m)
+            if not rd.empty:
+                rd = snap_traffy_to_segments(gdf_traffy, rd, max_dist_m=traffy_snap_distance_m)
+            if not cmb.empty:
+                cmb = snap_traffy_to_segments(gdf_traffy, cmb, max_dist_m=traffy_snap_distance_m)
+            logger.info("Fused %d real Traffy Fondue obstacles from %s (OSM explicit wheelchair tags preserved).", len(gdf_traffy), resolved_traffy)
+
+    # 3d. Auto-attach ML OSM tag enrichment strictly as separate `ml_*` columns
+    resolved_enrich = _resolve_first_existing(osm_enrichment_path, DEFAULT_OSM_ENRICHMENT_PATHS, auto_discover_artifacts)
+    if resolved_enrich is not None:
+        df_enrich = load_osm_tag_enrichment(resolved_enrich)
+        if not df_enrich.empty:
+            if not fw.empty:
+                fw = _attach_osm_tag_enrichment(fw, df_enrich)
+            if not cmb.empty:
+                cmb = _attach_osm_tag_enrichment(cmb, df_enrich)
+            logger.info("Attached %d ML OSM tag enrichment rows from %s as separate ml_* columns.", len(df_enrich), resolved_enrich)
+
+    # 4. Sync Combined Network (after rules so barriers/widths/curbs match footways)
     cmb = sync_combined_network_with_footways(cmb, fw)
 
     # Generate Ground-Truth Audit (and optional CV prototype) GeoDataFrame

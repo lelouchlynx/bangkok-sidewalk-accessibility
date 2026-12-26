@@ -51,6 +51,11 @@ def compute_district_accessibility_scores(gdf_districts_agg: gpd.GeoDataFrame) -
         shared bike lanes, and bicycle-ramped crossings/stairs.
       - Axis Y: `data_confidence_score` (0-100) + `district_quadrant` separating
         OSM mapping completeness from observed physical accessibility quality.
+
+    Any optional real-data columns from Traffy Fondue, CV inference, or ML
+    enrichment (`traffy_obstacle_count`, `cv_verified_segments`,
+    `ml_enriched_segments`, etc.) are preserved untouched on the output
+    GeoDataFrame without altering bicycle isolation or wheelchair score weights.
     """
     if gdf_districts_agg.empty:
         return gdf_districts_agg.copy()
