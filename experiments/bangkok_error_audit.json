@@ -41,7 +41,7 @@
       "footway_segments": 54,
       "road_sidewalk_unknown_ratio": 0.983,
       "data_confidence_score": 19.72,
-      "accessibility_score": 44.24
+      "accessibility_score": 52.34
     },
     {
       "district_name_en": "Lat Phrao",
@@ -57,7 +57,7 @@
       "footway_segments": 325,
       "road_sidewalk_unknown_ratio": 0.991,
       "data_confidence_score": 23.89,
-      "accessibility_score": 45.17
+      "accessibility_score": 51.94
     },
     {
       "district_name_en": "Khlong Sam Wa",
@@ -73,7 +73,7 @@
       "footway_segments": 159,
       "road_sidewalk_unknown_ratio": 0.973,
       "data_confidence_score": 26.17,
-      "accessibility_score": 37.27
+      "accessibility_score": 46.8
     },
     {
       "district_name_en": "Rat Burana",
@@ -81,7 +81,7 @@
       "footway_segments": 127,
       "road_sidewalk_unknown_ratio": 0.965,
       "data_confidence_score": 26.25,
-      "accessibility_score": 50.95
+      "accessibility_score": 48.48
     },
     {
       "district_name_en": "Sai Mai",
@@ -89,7 +89,7 @@
       "footway_segments": 190,
       "road_sidewalk_unknown_ratio": 0.964,
       "data_confidence_score": 27.57,
-      "accessibility_score": 57.44
+      "accessibility_score": 47.65
     },
     {
       "district_name_en": "Wang Thonglang",
@@ -97,7 +97,7 @@
       "footway_segments": 118,
       "road_sidewalk_unknown_ratio": 0.956,
       "data_confidence_score": 28.56,
-      "accessibility_score": 41.51
+      "accessibility_score": 41.69
     },
     {
       "district_name_en": "Min Buri",
@@ -105,7 +105,7 @@
       "footway_segments": 209,
       "road_sidewalk_unknown_ratio": 0.961,
       "data_confidence_score": 30.0,
-      "accessibility_score": 52.04
+      "accessibility_score": 51.32
     },
     {
       "district_name_en": "Chom Thong",
@@ -113,7 +113,7 @@
       "footway_segments": 205,
       "road_sidewalk_unknown_ratio": 0.959,
       "data_confidence_score": 30.92,
-      "accessibility_score": 52.73
+      "accessibility_score": 50.1
     }
   ]
 }

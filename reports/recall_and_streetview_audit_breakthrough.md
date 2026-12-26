@@ -1,5 +1,7 @@
 # Field Audit & Geospatial Intelligence Breakthrough: Resolving the Recall & Attribution Gap via Google Maps Street View Comparison
 
+> **Update Note (Dec 2026):** This walkthrough documents the historical Overpass baseline breakthrough (`1.22 km` → `38.30 km` across `19,864` footways). The current production pipeline applies these exact locality and `<1.50 m` width guardrails to the full Geofabrik Thailand PBF + Traffy Fondue + Computer Vision dataset (**`77.88 km`** verified wheelchair across **`23,256` footways**, **`543`** sub-1.50 m narrow barriers, **`245`** long unsplit CV-snapped ways excluded, and **`180/180`** visual validation audit completed). For latest citywide figures, see [`reports/results/model_results.md`](results/model_results.md).
+
 **Author:** Principal Geospatial Data Scientist & Computer Vision Systems Engineer  
 **Date:** November 13, 2026  
 **Scope:** All 50 Bangkok Administrative Districts (Khet), Samphanthawong Pilot Spotlight, and Khwaeng Lumphini  

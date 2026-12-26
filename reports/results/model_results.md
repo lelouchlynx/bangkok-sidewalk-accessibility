@@ -2,88 +2,113 @@
 
 **Project:** Bangkok Sidewalk Accessibility Intelligence (`v0.3.0`)  
 **Coverage:** All 50 Administrative Districts (Khet) of Bangkok (`1,567.39 km²`) + Khwaeng Lumphini Pilot (`3.39 km²`)  
-**Primary Artifacts:** `data/processed/osm/bangkok/bangkok_districts_accessibility_scored.geojson`, `experiments/results.csv`, `experiments/bangkok_evaluation_summary.json`
+**Primary Artifacts:** `data/processed/osm/bangkok/bangkok_districts_accessibility_scored.geojson`, `experiments/results.csv`, `experiments/bangkok_evaluation_summary.json`, `experiments/cv_training_metrics.json`, `experiments/osm_tag_enrichment_summary.json`, `experiments/bangkok_validation_metrics.json`, `experiments/traffy_summary.json`
 
 ---
 
 ## 1. Citywide Infrastructure Inventory (All 50 Bangkok Districts)
 
-| Infrastructure Metric | Bangkok Citywide Total | Lumphini Pilot Total |
+| Infrastructure Metric | Bangkok Citywide Total (Geofabrik PBF + Fusion) | Lumphini Pilot Total |
 | :--- | ---: | ---: |
 | **Administrative Units Evaluated** | **50 Districts (Khet)** (`1,567.39 km²`) | **1 Subdistrict (Khwaeng)** (`3.39 km²`) |
-| **Unique OSM Elements Ingested** | **64,670** | **1,823** |
-| **Dedicated Footway & Cycleway Segments** | **19,864** (`2,940.72 km`) | **428** (`42.62 km`) |
-| **Verified Wheelchair-Accessible Corridors** | **38.30 km** (`14.05` explicit, `16.60` width/surface, `7.22` local curb, `0.44` field audit; `0.00` production CV) | **1.35 km** (post-fusion) |
-| **Bicycle & Shared Pedestrian-Cycle Evidence** | **1,674 segments** (`521.05 km` total, including `197.70 km` dedicated cycleways) | **57 segments** (`7.87 km`) |
-| **Pedestrian Crossings (Nodes + Ways)** | **20,216** | **232** |
-| **Stair Barriers (`highway=steps`)** | **2,611** (`31.37 km`) | **57** (`0.68 km`) |
-| **Curb, Tactile & Physical Barrier Nodes** | **9,367** | **148** |
-| **Analyzed Road Network Segments** | **12,718** (`3,285.50 km`) | **936** (`83.71 km`) |
+| **Dedicated Footway & Cycleway Segments** | **23,256** (`3,105.08 km`) | **428** (`42.62 km`) |
+| **Verified Wheelchair-Accessible Corridors** | **77.88 km** (`24.26` guarded curb, `23.62` reg. width/surface, `18.53` CV within 300 m guard, `11.32` explicit OSM, `0.15` field audit) | **1.35 km** (post-fusion) |
+| **Sub-1.50 m Narrow Barriers Enforced** | **543 segments** (`245` long unsplit CV-snapped ways excluded by 300 m guard) | **1 segment** |
+| **Bicycle & Shared Pedestrian-Cycle Evidence** | **1,768 segments** (`534.26 km` total, including `245.75 km` dedicated cycleways) | **57 segments** (`7.87 km`) |
+| **Pedestrian Crossing Nodes** | **17,673** | **232** |
+| **Stair Barriers (`highway=steps`)** | **2,656** | **57** (`0.68 km`) |
+| **Curb, Tactile & Physical Barrier Nodes** | **9,606** | **148** |
+| **Mapped Elevator Nodes** | **77** | — |
+| **Analyzed Road Network Segments** | **218,136** (`28,423.08 km`) | **936** (`83.71 km`) |
 
 ---
 
-## 2. Spatial Sidewalk Inference Performance
+## 2. Road Sidewalk Coverage (Geofabrik All-Roads vs. Lumphini Pilot)
 
-Directly querying `sidewalk=yes/both/left/right` on OSM road centerlines severely undercounts Bangkok's sidewalks because mappers frequently trace sidewalks as separate parallel `highway=footway` geometries. Applying our metric buffer (`15m–24m` in `EPSG:32647`), relaxed corner/junction bearing alignment (`≤75°`), and shared flush street inference (`pedestrian_mall`, `living_street`) achieves a **2.62x citywide coverage lift** across all ingested roads (`12,718` roads) and a **3.26x unbiased coverage lift** on exhaustively queried arterial corridors (`11,310` `primary`/`secondary`/`tertiary` roads):
+Directly querying `sidewalk=yes/both/left/right` on OSM road centerlines severely undercounts Bangkok's sidewalks because mappers frequently trace sidewalks as separate parallel `highway=footway` geometries. The full Geofabrik Thailand PBF pass ingested all **218,136** drivable/shared road ways across Bangkok (including **11,622** arterial roads: `primary`, `secondary`, `tertiary`):
 
-| Metric | Bangkok All Roads (`12,718`) | Unbiased Arterials (`11,310`) | Lumphini Pilot (`936`) |
+| Metric | Bangkok All Roads (`218,136`) | Arterial Roads (`11,622`) | Lumphini Pilot (`936`) |
 | :--- | ---: | ---: | ---: |
-| **Explicit OSM Centerline Tag (`osm_tag_explicit`)** | 3,039 (`23.90%`) | 2,160 (`19.10%`) | 37 (`3.95%`) |
-| **Spatially Inferred from Parallel Footways & Flush Streets** | +4,912 (`+38.62%`) | +4,880 (`+43.15%`) | +432 (`+46.15%`) |
-| **Total Confirmed Sidewalk Presence (`sidewalk_exists='yes'`)** | **7,951 (`62.52%`)** | **7,040 (`62.25%`)** | **469 (`50.11%`)** |
-| **Explicit Absence (`sidewalk_exists='no'`)** | 535 (`4.21%`) | — | 9 (`0.96%`) |
-| **Remaining Explicit Unknown (`sidewalk_exists='unknown'`)** | 4,232 (`33.28%`) | `37.25%` | 458 (`48.93%`) |
-| **Coverage Lift Multiplier** | **2.62x** | **3.26x** | **12.68x** |
+| **Confirmed Sidewalk Presence (`sidewalk_exists='yes'`)** | **19,407 (`8.90%`)** | **5,692 (`48.98%`)** | **469 (`50.11%`)** |
+| **Explicit Absence (`sidewalk_exists='no'`)** | 662 (`0.30%`) | 116 (`1.00%`) | 9 (`0.96%`) |
+| **Remaining Explicit Unknown (`sidewalk_exists='unknown'`)** | 198,067 (`90.80%`) | 5,814 (`50.02%`) | 458 (`48.93%`) |
+| **Coverage Lift Multiplier** | *omitted\** | *omitted\** | **12.68x** |
 
-*Note: Local streets (`residential`, `service`, `unclassified`) are only fetched by Overpass when they already carry `sidewalk*` or `cycleway*` tags, so the arterial column isolates unbiased citywide coverage.*
+*\*Honesty note: In the Geofabrik PBF all-roads pass, confirmed sidewalk presence (`19,407` total / `5,692` arterials) was recorded without splitting explicit centerline tags (`explicit_osm_yes = 0`) from spatially inferred parallel footways. Rather than reporting a divide-by-zero placeholder multiplier, `coverage_lift_multiplier` and `arterial_coverage_lift_multiplier` are explicitly set to `null` in `experiments/bangkok_evaluation_summary.json`.*
 
 ---
 
 ## 3. Bangkok 50-District Accessibility Score Distribution
 
-Across all 50 districts, Stream A **Wheelchair Accessibility Score (`0–100`)** (with bicycle infrastructure strictly excluded) has a mean of **52.52**, a median of **50.76**, a standard deviation of **9.04**, and a spatial Gini coefficient of **0.0949**. Stream B **Bicycle Mobility Score (`0–100`)** is reported separately (mean **32.05**, median **24.10**). Correlation between wheelchair score and OSM `data_confidence_score` is $r = 0.7104$ (down from $0.884$ prior to separating completeness and de-confounding metrics), while district quadrants categorize all 50 districts into **Verified Accessible Leader (18)**, **Data-Sparse / Needs Survey (18)**, **Promising Under-Tagged (7)**, and **Mapped Priority Deficit (7)**.
+Across all 50 districts, Stream A **Wheelchair Accessibility Score (`0–100`)** (with bicycle infrastructure strictly excluded) has a mean of **56.27**, a median of **54.80**, a standard deviation of **8.80**, and a spatial Gini coefficient of **0.0870**. Stream B **Bicycle Mobility Score (`0–100`)** is reported separately (mean **31.07**, median **26.14**). Mean OSM `data_confidence_score` is **49.49**, correlation between wheelchair score and confidence is **r = 0.8195**, and 2D district quadrants classify all 50 districts into **Verified Accessible Leader (20)**, **Data-Sparse / Needs Survey (20)**, **Promising Under-Tagged (5)**, and **Mapped Priority Deficit (5)**.
 
 ### 3.1 Top 10 Districts by Stream A: Wheelchair Accessibility Score
 | Rank | District (English) | District (Thai) | Wheelchair Score (`0–100`) | Grade | Data Confidence | Footway (`km`) | Verified WC (`km`) | Bicycle Score (`0–100`) | Shared Bike (`km`) |
 | :---: | :--- | :--- | ---: | :--- | ---: | ---: | ---: | ---: | ---: |
-| **#1** | **Samphanthawong** | เขตสัมพันธวงศ์ | **74.84** | B (Moderate-High) | 81.06 | 27.28 | 2.80 | 9.31 | 0.54 |
-| **#2** | **Phra Nakhon** | เขตพระนคร | **74.74** | B (Moderate-High) | 83.36 | 119.41 | 5.58 | 22.87 | 4.55 |
-| **#3** | **Pathum Wan** | เขตปทุมวัน | **71.99** | B (Moderate-High) | 83.86 | 130.40 | 6.95 | 58.29 | 15.41 |
-| **#4** | **Dusit** | เขตดุสิต | **65.68** | B (Moderate-High) | 81.78 | 109.41 | 0.00 | 36.16 | 8.27 |
-| **#5** | **Chatuchak** | เขตจตุจักร | **63.27** | B (Moderate-High) | 53.03 | 106.87 | 8.18 | 44.43 | 20.02 |
-| **#6** | **Bang Kho Laem** | เขตบางคอแหลม | **62.33** | B (Moderate-High) | 71.92 | 58.95 | 0.38 | 3.35 | 0.54 |
-| **#7** | **Khlong Toei** | เขตคลองเตย | **61.08** | B (Moderate-High) | 66.80 | 89.65 | 1.98 | 41.64 | 12.38 |
-| **#8** | **Lak Si** | เขตหลักสี่ | **60.98** | B (Moderate-High) | 56.13 | 71.93 | 0.55 | 23.21 | 4.49 |
-| **#9** | **Pom Prap Sattru Phai** | เขตป้อมปราบศัตรูพ่าย | **60.90** | B (Moderate-High) | 81.57 | 45.20 | 0.60 | 15.45 | 1.56 |
-| **#10** | **Sathon** | เขตสาทร | **60.18** | B (Moderate-High) | 77.32 | 58.37 | 0.75 | 24.28 | 1.78 |
+| **#1** | **Samphanthawong** | เขตสัมพันธวงศ์ | **74.88** | B (Moderate-High) | 77.66 | 27.99 | 3.30 | 23.46 | 0.54 |
+| **#2** | **Phra Nakhon** | เขตพระนคร | **73.19** | B (Moderate-High) | 81.10 | 126.87 | 6.92 | 60.43 | 4.91 |
+| **#3** | **Bang Rak** | เขตบางรัก | **71.65** | B (Moderate-High) | 84.82 | 56.90 | 4.63 | 23.95 | 0.90 |
+| **#4** | **Pathum Wan** | เขตปทุมวัน | **70.09** | B (Moderate-High) | 82.62 | 133.58 | 9.30 | 59.83 | 14.02 |
+| **#5** | **Dusit** | เขตดุสิต | **69.89** | B (Moderate-High) | 80.42 | 113.29 | 2.81 | 28.26 | 5.17 |
+| **#6** | **Phasi Charoen** | เขตภาษีเจริญ | **66.75** | B (Moderate-High) | 48.98 | 58.76 | 3.13 | 24.14 | 2.19 |
+| **#6** | **Pom Prap Sattru Phai** | เขตป้อมปราบศัตรูพ่าย | **66.75** | B (Moderate-High) | 76.44 | 48.06 | 1.26 | 39.13 | 1.59 |
+| **#8** | **Sathon** | เขตสาทร | **65.85** | B (Moderate-High) | 75.39 | 60.69 | 1.73 | 28.30 | 1.78 |
+| **#9** | **Khlong San** | เขตคลองสาน | **65.29** | B (Moderate-High) | 74.11 | 46.56 | 1.51 | 30.46 | 1.51 |
+| **#10** | **Bang Kho Laem** | เขตบางคอแหลม | **64.90** | B (Moderate-High) | 69.93 | 59.88 | 0.46 | 3.99 | 0.54 |
 
 ### 3.2 Bottom 10 Priority Intervention Districts (Wheelchair Accessibility)
 | Rank | District (English) | District (Thai) | Wheelchair Score (`0–100`) | Grade | Data Confidence | Footway (`km`) | Road Sidewalk Unknown (%) |
 | :---: | :--- | :--- | ---: | :--- | ---: | ---: | ---: |
-| **#41** | **Bang Na** | เขตบางนา | **45.30** | C (Moderate) | 27.53 | 15.37 | 78.7% |
-| **#42** | **Suan Luang** | เขตสวนหลวง | **44.89** | D (Low / Fragmented) | 41.60 | 49.77 | 54.8% |
-| **#43** | **Min Buri** | เขตมีนบุรี | **43.06** | D (Low / Fragmented) | 35.03 | 41.80 | 50.7% |
-| **#44** | **Bang Kapi** | เขตบางกะปิ | **42.33** | D (Low / Fragmented) | 41.89 | 60.96 | 53.6% |
-| **#45** | **Bang Bon** | เขตบางบอน | **42.19** | D (Low / Fragmented) | 44.01 | 38.78 | 44.2% |
-| **#46** | **Sai Mai** | เขตสายไหม | **41.39** | D (Low / Fragmented) | 33.06 | 29.91 | 47.9% |
-| **#47** | **Khlong Sam Wa** | เขตคลองสามวา | **40.78** | D (Low / Fragmented) | 28.73 | 32.00 | 74.8% |
-| **#48** | **Wang Thonglang** | เขตวังทองหลาง | **40.32** | D (Low / Fragmented) | 45.51 | 27.33 | 21.8% |
-| **#49** | **Lat Phrao** | เขตลาดพร้าว | **37.43** | D (Low / Fragmented) | 38.00 | 18.28 | 19.6% |
-| **#50** | **Nong Chok** | เขตหนองจอก | **33.15** | D (Low / Fragmented) | 28.16 | 29.23 | 83.6% |
+| **#41** | **Bang Bon** | เขตบางบอน | **50.02** | C (Moderate) | 38.12 | 38.56 | 95.0% |
+| **#42** | **Rat Burana** | เขตราษฎร์บูรณะ | **48.48** | C (Moderate) | 26.25 | 16.02 | 96.5% |
+| **#43** | **Bang Kapi** | เขตบางกะปิ | **48.19** | C (Moderate) | 37.34 | 61.15 | 93.2% |
+| **#44** | **Sai Mai** | เขตสายไหม | **47.65** | C (Moderate) | 27.57 | 30.41 | 96.4% |
+| **#45** | **Bang Khen** | เขตบางเขน | **47.60** | C (Moderate) | 39.77 | 48.15 | 95.4% |
+| **#46** | **Bang Na** | เขตบางนา | **46.80** | C (Moderate) | 26.17 | 15.43 | 97.3% |
+| **#47** | **Don Mueang** | เขตดอนเมือง | **42.20** | D (Low / Fragmented) | 31.35 | 40.78 | 95.4% |
+| **#48** | **Wang Thonglang** | เขตวังทองหลาง | **41.69** | D (Low / Fragmented) | 28.56 | 27.30 | 95.6% |
+| **#49** | **Khlong Sam Wa** | เขตคลองสามวา | **41.49** | D (Low / Fragmented) | 24.40 | 28.48 | 98.0% |
+| **#50** | **Lat Phrao** | เขตลาดพร้าว | **34.00** | D (Low / Fragmented) | 21.12 | 18.38 | 94.3% |
 
 ### 3.3 Top 5 Districts by Stream B: Bicycle Mobility Score (Separated)
-| Rank | District (English) | Bicycle Mobility Score (`0–100`) | Grade |
-| :---: | :--- | ---: | :--- |
-| **#1** | **Thawi Watthana** | **89.76** | A (High Accessibility) |
-| **#2** | **Bang Khun Thian** | **89.69** | A (High Accessibility) |
-| **#3** | **Bang Khae** | **75.00** | A (High Accessibility) |
-| **#3** | **Saphan Sung** | **75.00** | A (High Accessibility) |
-| **#5** | **Prawet** | **74.92** | B (Moderate-High) |
+| Rank | District (English) | Bicycle Mobility Score (`0–100`) | Grade | Wheelchair Score (`0–100`) |
+| :---: | :--- | ---: | :--- | ---: |
+| **#1** | **Thawi Watthana** | **85.00** | A (High Accessibility) | 61.47 |
+| **#2** | **Saphan Sung** | **75.00** | A (High Accessibility) | 55.06 |
+| **#3** | **Suan Luang** | **73.07** | B (Moderate-High) | 52.75 |
+| **#4** | **Bang Khun Thian** | **72.48** | B (Moderate-High) | 50.76 |
+| **#5** | **Bang Khae** | **66.61** | B (Moderate-High) | 52.84 |
 
 ---
 
-## 4. Pedestrian Network Topology & Wheelchair Routing Evaluation
+## 4. Multimodal Routing Graph & Lumphini OD Benchmark
 
-When un-ramped stair segments (`2,611` stairways totaling `31.37 km` across Bangkok; `30.70 km` in the split routing graph) are removed alongside narrow walkways and dedicated cycleways (`244.57 km` total non-wheelchair-traversable) to form the strict **Wheelchair Barrier-Free Subgraph (`G_wheelchair`)**:
-* **Citywide Fragmentation Impact:** Removing un-ramped stairs, sub-1.50 m narrow walkways (`94` barriers), and dedicated `cycleway` lanes splits the pedestrian graph by **+1,080 additional disconnected components** (`3,825` ambulatory $\to$ `4,905` wheelchair components), isolating pedestrian footbridges and skywalks that lack mapped elevators or ramps (`wheelchair_lcc_edge_ratio = 0.3997` / `942.00 km`, `network_continuity_index = 0.7105`).
-* **Corridor Routing Verification:** Across the 5 Lumphini benchmark Origin–Destination (OD) pairs (`experiments/od_routing_results.csv`), wheelchair barrier-free routing avoids 100% of un-ramped stair segments (`detour_ratio` `1.0x` on park promenades `OD_01`/`OD_02`, `2.82x` at Ratchadamri `OD_04`, `14.40x` at Chidlom Skywalk `OD_03`) and honestly marks disconnected footbridge endpoints (`OD_05` Rama IV Southeast Overpass) as wheelchair-unreachable rather than snapping across un-ramped steps.
+* **All-Bangkok Compact SQLite Graph (`data/processed/network/bangkok_multimodal_graph.sqlite`):** **424,560 nodes** and **510,861 edges**, achieving **97.5% wheelchair largest-connected-component (LCC)** and **98.4% bicycle LCC**, with **54,446 edges** snapped to real Traffy Fondue obstacles for obstacle-avoiding A* routing (`src/network/multimodal_router.py`).
+* **Offline Geocoding Index (`bangkok_places_index.json.gz`):** **4,518** indexed Bangkok districts, landmarks, transit stops, and named streets.
+* **Lumphini Benchmark OD Suite (`experiments/od_routing_results.csv`):** Across the 5 Lumphini pilot OD pairs, wheelchair barrier-free routing avoids 100% of un-ramped stair segments (`detour_ratio` `1.0x` on park promenades `OD_01`/`OD_02`, `2.82x` at Ratchadamri `OD_04`, `14.40x` at Chidlom Skywalk `OD_03`) and honestly marks disconnected footbridge endpoints (`OD_05` Rama IV Southeast Overpass) as wheelchair-unreachable rather than snapping across un-ramped steps.
+
+---
+
+## 5. Real-World Obstacles, Computer Vision, Tag Enrichment & Validation
+
+### 5.1 Traffy Fondue Citizen Reports (`experiments/traffy_summary.json`)
+* **39,226 real Bangkok reports** across **50 / 50 districts** (`10,338` open, `28,888` resolved, `2022-01-17` to `2026-12-26`; `39,226` `photo_url` / `30,028` `after_photo`).
+* Top categories: `vendor_encroachment` (`8,932`), `missing_or_blocked_curb_ramp` (`7,992`), `crossing_or_footbridge_hazard` (`7,099`), `parked_vehicle_on_sidewalk` (`6,611`), `damaged_or_uneven_pavement` (`5,743`), `utility_or_infrastructure_obstruction` (`1,202`), `bike_lane_obstruction` (`1,037`), `flooding_or_drainage_hazard` (`610`).
+* **Indexed Obstacles SQLite (`bangkok_traffy_obstacles.sqlite`):** **45,673 total obstacles** (`39,226` Traffy + `3,251` CV + `3,196` OSM stair/narrow barriers).
+
+### 5.2 Computer Vision & Mapillary 3D Features (`experiments/cv_training_metrics.json`)
+* **Mapillary 3D Map Features (`tiles.mapillary.com`):** **89,856 features** across 50 districts (`83,169` utility poles, `3,517` trash cans, `2,231` zebra crosswalks, `899` benches, `40` plain crosswalks) + `3,452` discovered image IDs.
+* **Trained `bangkok_sidewalk_multitask_v1` (`mobilenetv3_large_100`):** Trained on **3,951 real geo-tagged Bangkok photos** (`2,912` Traffy before, `897` Traffy after, `115` KartaView CDN, `27` Panoramax) labeled with Traffy reports + Mask2Former-Swin-Large-Mapillary-Vistas + SigLIP across `638` non-overlapping spatial tiles (`train=2,842 / val=589 / test=520`).
+* **Performance:** Val Macro-F1 **`0.5516`** (`0.5291` at default `0.5` threshold) · Test Macro-F1 **`0.4626`** · Test Macro-AUC **`0.8473`** · Unobstructed Width MAE **`0.6614 m`**.
+
+### 5.3 5-Fold District-Grouped LightGBM OSM Tag Enrichment (`experiments/osm_tag_enrichment_summary.json`)
+* Applied across all **23,256** footways using OSM morphology, spatial density, Traffy reports, CV detections, and **89,856** Mapillary 3D features — stored strictly in separate `ml_*` columns:
+  * Width regression (`n=1,895` measured): **MAE `0.8118 m`**, **RMSE `1.0119 m`**
+  * Curb ramp classifier (`pos=778`): **ROC-AUC `0.9497`**, **PR-AUC `0.4273`**
+  * Tactile paving classifier (`pos=172`): **ROC-AUC `0.9054`**, **PR-AUC `0.1848`**
+
+### 5.4 180-Point Visual Validation Audit (`experiments/bangkok_validation_metrics.json`)
+* **180 / 180** stratified points evaluated (`128` real KartaView/Traffy street photos + Esri z19 aerial crops; `52` Esri z19 aerial-only) using descriptive-first `Qwen/Qwen2.5-VL-7B-Instruct`.
+* **Footway wheelchair verification (`n=120`):** Accuracy **`72.5%`** (`87 TN`, `30 FP`, `3 FN`, `0 TP`, F1 `0.0%`).
+* **Road sidewalk inference (`n=60`):** Accuracy **`33.3%`** (`19 TN`, `38 FP`, `2 FN`, `1 TP`, F1 `4.8%`).
+* **Key ground-truth takeaway:** Utility poles/trees (`103` sites) and parked vehicles (`59` sites) obstruct the vast majority of street-level sites, meaning OSM-tagged corridors frequently fail real-world wheelchair clearance without dynamic obstacle layers.

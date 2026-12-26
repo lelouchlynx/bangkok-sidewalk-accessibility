@@ -441,6 +441,7 @@ class TestDashboardServerSecurity:
         try:
             assert fetch("/")[0] == 200
             assert fetch("/data/walkable_footways.js")[0] == 200
+            assert fetch("/data/obstacles_summary.js")[0] == 200
             code_health, body_health = fetch("/api/health")
             assert code_health == 200
             health_json = json.loads(body_health)
@@ -792,3 +793,33 @@ class TestBicycleAndObstacleRouting:
         loaded_places = load_places_index(places_gz)
         assert len(search_places(loaded_places, "ลุมพินี")) == 1
         assert len(search_places(loaded_places, "[")) == 0
+
+    def test_spatial_inference_lift_returns_none_when_explicit_zero(self) -> None:
+        from src.evaluation.metrics import compute_spatial_inference_lift
+
+        roads = gpd.GeoDataFrame(
+            [
+                {
+                    "highway": "primary",
+                    "sidewalk_exists": "yes",
+                    "sidewalk_evidence": "spatial_parallel_footway",
+                    "geometry": LineString([(100.54, 13.73), (100.541, 13.73)]),
+                },
+                {
+                    "highway": "residential",
+                    "sidewalk_exists": "unknown",
+                    "sidewalk_evidence": "insufficient_evidence",
+                    "geometry": LineString([(100.541, 13.73), (100.542, 13.73)]),
+                },
+            ],
+            crs="EPSG:4326",
+        )
+        lift = compute_spatial_inference_lift(roads)
+        assert lift["explicit_osm_yes"] == 0
+        assert lift["total_confirmed_yes"] == 1
+        assert lift["coverage_lift_multiplier"] is None
+        assert lift["arterial_coverage_lift_multiplier"] is None
+
+        empty_lift = compute_spatial_inference_lift(gpd.GeoDataFrame())
+        assert empty_lift["coverage_lift_multiplier"] == 1.0
+        assert empty_lift["arterial_coverage_lift_multiplier"] == 1.0

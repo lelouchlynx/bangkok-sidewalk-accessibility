@@ -86,7 +86,10 @@ def plot_evidence_and_gap_diagnostics(
 
     # Panel A: Verified Wheelchair vs Bicycle Shared Evidence (km) in Top 10 Districts
     ax_a = axes[0, 0]
-    top10 = gdf_scored_districts.head(10).iloc[::-1]
+    if "accessibility_rank" in gdf_scored_districts.columns:
+        top10 = gdf_scored_districts.sort_values("accessibility_rank", ascending=True).head(10).iloc[::-1]
+    else:
+        top10 = gdf_scored_districts.sort_values("accessibility_score", ascending=False).head(10).iloc[::-1]
     y = np.arange(len(top10))
     ax_a.barh(y - 0.18, top10["verified_wheelchair_km"], height=0.35, color="#0284c7", label="Verified Wheelchair (km)")
     ax_a.barh(y + 0.18, top10["bicycle_shared_km"], height=0.35, color="#7c3aed", label="Bicycle / Shared Evidence (km)")
@@ -100,25 +103,35 @@ def plot_evidence_and_gap_diagnostics(
     # Panel B: Spatial Sidewalk Inference Lift on Bangkok Roads
     ax_b = axes[0, 1]
     lift = eval_summary.get("spatial_inference_lift", {})
-    categories = ["Explicit OSM\nRoad Tag", "Spatially Inferred\nfrom Footways", "Total Confirmed\nSidewalk ('yes')", "Remaining\n'unknown'"]
-    values = [
-        lift.get("explicit_osm_yes", 0),
-        lift.get("spatially_inferred_yes", 0),
-        lift.get("total_confirmed_yes", 0),
-        int(lift.get("remaining_unknown_roads", round(lift.get("remaining_unknown_pct", 0.0) / 100.0 * lift.get("total_road_segments", 0)))),
-    ]
-    colors_b = ["#0ea5e9", "#10b981", "#059669", "#94a3b8"]
+    explicit_yes = int(lift.get("explicit_osm_yes", 0) or 0)
+    lift_mult = lift.get("coverage_lift_multiplier")
+    remaining_unk = int(lift.get("remaining_unknown_roads", round(lift.get("remaining_unknown_pct", 0.0) / 100.0 * lift.get("total_road_segments", 0))))
+    if explicit_yes > 0 and lift_mult is not None:
+        categories = ["Explicit OSM\nRoad Tag", "Spatially Inferred\nfrom Footways", "Total Confirmed\nSidewalk ('yes')", "Remaining\n'unknown'"]
+        values = [
+            explicit_yes,
+            int(lift.get("spatially_inferred_yes", 0) or 0),
+            int(lift.get("total_confirmed_yes", 0) or 0),
+            remaining_unk,
+        ]
+        colors_b = ["#0ea5e9", "#10b981", "#059669", "#94a3b8"]
+        title_b = f"B. Road Sidewalk Detection Lift ({lift_mult}x Gain via Spatial Evidence)"
+    else:
+        categories = ["Confirmed Sidewalk\n('yes')", "Explicit Absence\n('no')", "Remaining\n'unknown'"]
+        values = [
+            int(lift.get("total_confirmed_yes", 0) or 0),
+            int(lift.get("explicit_osm_no", 0) or 0),
+            remaining_unk,
+        ]
+        colors_b = ["#059669", "#e11d48", "#94a3b8"]
+        title_b = f"B. Road Sidewalk Coverage ({int(lift.get('total_confirmed_yes', 0) or 0):,} Confirmed / {int(lift.get('total_road_segments', 0) or 0):,} Roads)"
     bars_b = ax_b.bar(categories, values, color=colors_b, width=0.55)
     ax_b.set_ylabel("Road Segments (Bangkok-wide)")
-    ax_b.set_title(
-        f"B. Road Sidewalk Detection Lift ({lift.get('coverage_lift_multiplier', 1.0)}x Gain via Spatial Evidence)",
-        fontsize=10.5,
-        fontweight="bold",
-    )
+    ax_b.set_title(title_b, fontsize=10.5, fontweight="bold")
     ax_b.grid(axis="y", linestyle=":", alpha=0.5)
     for b in bars_b:
         h = b.get_height()
-        ax_b.text(b.get_x() + b.get_width() / 2, h + max(values) * 0.015, f"{int(h):,}", ha="center", fontsize=8.5, fontweight="bold")
+        ax_b.text(b.get_x() + b.get_width() / 2, h + max(values, default=1) * 0.015, f"{int(h):,}", ha="center", fontsize=8.5, fontweight="bold")
 
     # Panel C: OSM Attribute Missingness ('unknown' %)
     ax_c = axes[1, 0]

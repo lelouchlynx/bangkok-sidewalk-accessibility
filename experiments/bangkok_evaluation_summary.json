@@ -44,7 +44,7 @@
     "total_confirmed_yes": 19407,
     "explicit_yes_pct": 0.0,
     "total_yes_pct": 8.9,
-    "coverage_lift_multiplier": 19407.0,
+    "coverage_lift_multiplier": null,
     "explicit_osm_no": 662,
     "remaining_unknown_roads": 198067,
     "remaining_unknown_pct": 90.8,
@@ -54,8 +54,9 @@
     "arterial_total_confirmed_yes": 5692,
     "arterial_explicit_yes_pct": 0.0,
     "arterial_total_yes_pct": 48.98,
-    "arterial_coverage_lift_multiplier": 5692.0,
-    "arterial_unknown_pct": 50.02
+    "arterial_coverage_lift_multiplier": null,
+    "arterial_unknown_pct": 50.02,
+    "lift_note": "Full Geofabrik PBF all-roads pass (218,136 ways) recorded confirmed sidewalk presence (19,407 total / 5,692 arterials) without splitting explicit centerline tags from spatially inferred parallel footways; multiplier omitted rather than dividing by zero."
   },
   "top_5_districts": [
     {

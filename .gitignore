@@ -24,6 +24,7 @@ data/external/*
 models/*.pkl
 models/*.joblib
 models/*.pt
+models/*.onnx
 models/*.h5
 
 # OS / IDE

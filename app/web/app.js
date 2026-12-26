@@ -321,16 +321,16 @@
 
   // Hydrate Hero & Findings dynamically from EVAL_SUMMARY
   (() => {
-    const totalFootKm = formatRoundedTen(EVAL_SUMMARY.total_footway_length_km || 2940);
-    const totalCrossings = formatRoundedHundred(EVAL_SUMMARY.total_crossings || 20200);
-    const totalStairs = formatRoundedHundred(EVAL_SUMMARY.total_stair_segments || 2600);
-    const wcKm = Math.round(Number(EVAL_SUMMARY.verified_wheelchair_km || 38));
-    const bikeKm = formatRoundedTen(EVAL_SUMMARY.bicycle_shared_evidence_km || 520);
-    const wcSharePct = ((Number(EVAL_SUMMARY.verified_wheelchair_km || 38.3) / Number(EVAL_SUMMARY.total_footway_length_km || 2940.72)) * 100).toFixed(1);
-    const meanScore = getDisplayScore(EVAL_SUMMARY.mean_accessibility_score || 52.52);
-    const medianScore = getDisplayScore(EVAL_SUMMARY.median_accessibility_score || 50.76);
+    const totalFootKm = formatRoundedTen(EVAL_SUMMARY.total_footway_length_km || 3110);
+    const totalCrossings = formatRoundedHundred(EVAL_SUMMARY.total_crossings || 17700);
+    const totalStairs = formatRoundedHundred(EVAL_SUMMARY.total_stair_segments || 2660);
+    const wcKm = Math.round(Number(EVAL_SUMMARY.verified_wheelchair_km || 77.88));
+    const bikeKm = formatRoundedTen(EVAL_SUMMARY.bicycle_shared_evidence_km || 534.26);
+    const wcSharePct = ((Number(EVAL_SUMMARY.verified_wheelchair_km || 77.88) / Number(EVAL_SUMMARY.total_footway_length_km || 3105.08)) * 100).toFixed(1);
+    const meanScore = getDisplayScore(EVAL_SUMMARY.mean_accessibility_score || 56.27);
+    const medianScore = getDisplayScore(EVAL_SUMMARY.median_accessibility_score || 54.8);
     const scores = districtFeatures.map((f) => f.properties._displayScore);
-    const minScore = scores.length ? Math.min(...scores) : 33;
+    const minScore = scores.length ? Math.min(...scores) : 34;
     const maxScore = scores.length ? Math.max(...scores) : 75;
 
     const eyebrow = document.getElementById("heroEyebrow");
@@ -339,6 +339,19 @@
     const lead = document.getElementById("heroLead");
     if (lead) {
       lead.textContent = `This audit covers ~${totalFootKm.toLocaleString("en-US")} km of footpaths, ~${totalCrossings.toLocaleString("en-US")} crossings, and ~${totalStairs.toLocaleString("en-US")} stairways across all 50 districts. Even the highest-scoring neighborhoods lack basic curb-ramp and width records.`;
+    }
+
+    const layerStairsLabel = document.getElementById("layerStairsLabel");
+    if (layerStairsLabel) layerStairsLabel.textContent = `Stair barriers (~${totalStairs.toLocaleString("en-US")})`;
+    const layerBikeLabel = document.getElementById("layerBikeLabel");
+    if (layerBikeLabel) layerBikeLabel.textContent = `Bike & shared lanes (~${bikeKm.toLocaleString("en-US")} km)`;
+    const layerWalkableLabel = document.getElementById("layerWalkableLabel");
+    if (layerWalkableLabel) layerWalkableLabel.textContent = `All unmapped footpaths (~${totalFootKm.toLocaleString("en-US")} km)`;
+    const evidenceLeadText = document.getElementById("evidenceLeadText");
+    if (evidenceLeadText) evidenceLeadText.textContent = `How Bangkok's ~${totalFootKm.toLocaleString("en-US")} km of mapped footpaths break down by verified accessibility.`;
+    const footerStatsSpan = document.getElementById("footerStatsSpan");
+    if (footerStatsSpan) {
+      footerStatsSpan.textContent = `50 districts · ~${totalFootKm.toLocaleString("en-US")} km of footpaths · ~${totalCrossings.toLocaleString("en-US")} crossings · ~${totalStairs.toLocaleString("en-US")} stairways.`;
     }
 
     const elWcKm = document.getElementById("findingWcKm");
@@ -1896,7 +1909,7 @@
       if (d && descText) d.textContent = descText;
     };
 
-    const fwKm = formatRoundedTen(EVAL_SUMMARY.total_footway_length_km || 2940);
+    const fwKm = formatRoundedTen(EVAL_SUMMARY.total_footway_length_km || 3110);
     setCard(
       "dqOsmBadge",
       true,
@@ -1928,9 +1941,14 @@
     const labeledN = Number(valMetrics?.n_labeled ?? valMetrics?.total_labeled ?? 0);
     const totalN = Number(valMetrics?.n_total ?? 180);
     if (valMetrics && valMetrics.status === "evaluated") {
-      const f1 = valMetrics?.footway_wheelchair_verification?.f1;
-      const metricStr = f1 != null ? `F1 ${(Number(f1) * 100).toFixed(1)}%` : `${labeledN} / ${totalN} labeled`;
-      setCard("dqValBadge", true, "Evaluated", "dqValMetric", metricStr, "dqValDesc", `Stratified Street View validation evaluated on ${labeledN} of ${totalN} sampled Bangkok segments.`);
+      const fwAcc = valMetrics?.footway_wheelchair_verification?.accuracy;
+      const fwF1 = valMetrics?.footway_wheelchair_verification?.f1;
+      const rdAcc = valMetrics?.road_sidewalk_inference?.accuracy;
+      const metricStr = fwAcc != null ? `${(Number(fwAcc) * 100).toFixed(1)}% footway acc` : `${labeledN} / ${totalN} labeled`;
+      const streetCount = Number(valMetrics.street_level_verified_count || 0);
+      const aerialCount = Number(valMetrics.aerial_only_count || 0);
+      const descStr = `${labeledN} / ${totalN} audited (${streetCount} street+aerial, ${aerialCount} aerial): footway acc ${(Number(fwAcc || 0) * 100).toFixed(1)}% (F1 ${(Number(fwF1 || 0) * 100).toFixed(1)}% — poles/trees & parked vehicles block most sites), road sidewalk acc ${(Number(rdAcc || 0) * 100).toFixed(1)}%.`;
+      setCard("dqValBadge", true, "Evaluated", "dqValMetric", metricStr, "dqValDesc", descStr);
     } else {
       setCard("dqValBadge", false, "Awaiting labels", "dqValMetric", `${labeledN} / ${totalN} labeled`, "dqValDesc", "Stratified 180-point Street View sample ready; metrics auto-populate once labeled.");
     }
@@ -1968,7 +1986,7 @@
                   v.validation_metrics || SAFE_VALIDATION,
                   v.cv_metrics || SAFE_CV_METRICS,
                   v.traffy_summary || SAFE_TRAFFY_SUMMARY,
-                  { source_counts: { traffy: data.obstacles_count || 0, cv: 0 } }
+                  SAFE_OBSTACLES_META
                 );
               }
             })
@@ -2124,9 +2142,9 @@
       `).join("");
     }
 
-    const totalKm = Number(EVAL_SUMMARY.total_footway_length_km || 2940.72);
-    const wcKm = Number(EVAL_SUMMARY.verified_wheelchair_km || 38.3);
-    const bikeKm = Number(EVAL_SUMMARY.bicycle_shared_evidence_km || 521.05);
+    const totalKm = Number(EVAL_SUMMARY.total_footway_length_km || 3105.08);
+    const wcKm = Number(EVAL_SUMMARY.verified_wheelchair_km || 77.88);
+    const bikeKm = Number(EVAL_SUMMARY.bicycle_shared_evidence_km || 534.26);
     const unmappedKm = Math.max(0, totalKm - wcKm - bikeKm);
 
     const wcPct = ((wcKm / totalKm) * 100).toFixed(1);

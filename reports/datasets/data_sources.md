@@ -40,12 +40,12 @@
      * Curb, tactile paving, and barrier nodes (`node["kerb"]`, `node["tactile_paving"]`, `node["barrier"]`)
      * Vehicular road network (`highway=primary`, `secondary`, `tertiary`, `residential`, `service`, `unclassified`)
 
-### 1.3 Bangkok Citywide 50-District Raw Artifacts (`data/raw/osm/bangkok/`)
-1. **`bangkok_districts_raw.json`**: **50** administrative district relations (`admin_level=6`, `boundary=administrative`) inside `rel(92277)` (`Krung Thep Maha Nakhon`).
-2. **`bangkok_pedestrian_ways_raw.json`**: **25,505** dedicated pedestrian ways, sidewalks, cycleways (`highway=cycleway`, `way["cycleway"]`), steps, paths, and living streets across Bangkok.
-3. **`bangkok_crossings_barriers_raw.json`**: **29,368** pedestrian crossings, curb transition nodes (`node["kerb"]`), tactile paving nodes, and physical barrier points (`node["barrier"]`).
-4. **`bangkok_roads_sidewalk_raw.json`**: **12,718** arterial/collector road ways (`primary`, `secondary`, `tertiary`) and sidewalk/cycleway-tagged streets across Bangkok.
-* **Total Deduplicated Citywide Elements:** **64,670** unique OSM elements.
+### 1.3 Bangkok Citywide 50-District Sources (Current Geofabrik PBF + Real Data Fusion)
+* **Geofabrik Thailand OSM PBF (`download.geofabrik.de/asia/thailand-latest.osm.pbf`):** Extracted all 50 Bangkok administrative districts (`rel(92277)`, `1,567.39 km²`), yielding **218,136** roads/streets/sois (`28,423.08 km`), **23,256** footways/paths/cycleways (`3,105.08 km`), **2,656** stairways, **17,673** crossing nodes, **9,606** curb/barrier nodes, and **77** elevators. *(Supersedes the earlier 64,670-element Overpass subset.)*
+* **BMA Traffy Fondue Official Public API (`publicapi.traffy.in.th/share/teamchadchart/search`):** **39,226** real Bangkok sidewalk/accessibility complaints (`10,338` open, `28,888` resolved, `2022-01-17` to `2026-12-26`) across all 50 districts, indexed alongside CV and OSM barriers in `data/processed/traffy/bangkok_traffy_obstacles.sqlite` (**45,673** obstacles).
+* **Mapillary 3D Map Features (`tiles.mapillary.com`, CC-BY-SA-4.0):** **89,856** real 3D vector map features (`83,169` utility poles, `3,517` trash cans, `2,231` zebra crosswalks, `899` benches, `40` plain crosswalks) + **3,452** image IDs across 50 districts. *(Individual image thumbnail fetches via `graph.mapillary.com` returned `MLYApiException` due to token object/permission scope; no auth bypass was attempted.)*
+* **Street-Level Imagery for CV Training (`3,951` photos, 50/50 districts):** **2,912** Traffy Fondue before-photos, **897** Traffy Fondue resolved after-photos, **115** KartaView CDN photos (CC-BY-SA-4.0), and **27** Panoramax photos.
+* **Compact Routing & Places Bundles (`data/processed/network/`):** `bangkok_multimodal_graph.sqlite` (**424,560** nodes, **510,861** edges) and `bangkok_places_index.json.gz` (**4,518** places).
 
 ---
 

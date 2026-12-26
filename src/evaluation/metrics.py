@@ -88,7 +88,12 @@ def compute_spatial_inference_lift(gdf_roads: gpd.GeoDataFrame) -> Dict[str, Any
     total_yes = int((status == "yes").sum())
     inferred_yes = max(total_yes - explicit_yes, 0)
     unknown_cnt = int((status == "unknown").sum())
-    lift = total_yes / max(explicit_yes, 1)
+    if explicit_yes > 0:
+        lift: Optional[float] = round(float(total_yes / explicit_yes), 2)
+    elif total_yes > 0:
+        lift = None
+    else:
+        lift = 1.0
 
     if "highway" in gdf_roads.columns:
         art_mask = gdf_roads["highway"].isin(["primary", "secondary", "tertiary"])
@@ -104,7 +109,12 @@ def compute_spatial_inference_lift(gdf_roads: gpd.GeoDataFrame) -> Dict[str, Any
         art_yes = int((art_status == "yes").sum())
         art_inf = max(art_yes - art_exp, 0)
         art_unk = int((art_status == "unknown").sum())
-        art_lift = art_yes / max(art_exp, 1)
+        if art_exp > 0:
+            art_lift: Optional[float] = round(float(art_yes / art_exp), 2)
+        elif art_yes > 0:
+            art_lift = None
+        else:
+            art_lift = 1.0
     else:
         art_exp = art_yes = art_inf = art_unk = 0
         art_lift = 1.0
@@ -116,7 +126,7 @@ def compute_spatial_inference_lift(gdf_roads: gpd.GeoDataFrame) -> Dict[str, Any
         "total_confirmed_yes": total_yes,
         "explicit_yes_pct": round(explicit_yes / total * 100.0, 2),
         "total_yes_pct": round(total_yes / total * 100.0, 2),
-        "coverage_lift_multiplier": round(float(lift), 2),
+        "coverage_lift_multiplier": lift,
         "explicit_osm_no": explicit_no,
         "remaining_unknown_roads": unknown_cnt,
         "remaining_unknown_pct": round(unknown_cnt / total * 100.0, 2),
@@ -126,7 +136,7 @@ def compute_spatial_inference_lift(gdf_roads: gpd.GeoDataFrame) -> Dict[str, Any
         "arterial_total_confirmed_yes": art_yes,
         "arterial_explicit_yes_pct": round(art_exp / max(art_total, 1) * 100.0, 2),
         "arterial_total_yes_pct": round(art_yes / max(art_total, 1) * 100.0, 2),
-        "arterial_coverage_lift_multiplier": round(float(art_lift), 2),
+        "arterial_coverage_lift_multiplier": art_lift,
         "arterial_unknown_pct": round(art_unk / max(art_total, 1) * 100.0, 2),
     }
 
