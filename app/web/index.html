@@ -65,6 +65,12 @@ __CSS_BUNDLE__
           </a>
         </li>
         <li>
+          <a href="#data-quality">
+            <span class="nav-full">Data &amp; AI/CV</span>
+            <span class="nav-short">AI/CV</span>
+          </a>
+        </li>
+        <li>
           <a href="#scoring">
             <span class="nav-full">How Scores Work</span>
             <span class="nav-short">Method</span>
@@ -125,12 +131,10 @@ __CSS_BUNDLE__
         </article>
       </div>
 
-      <aside class="coming-soon-notice" role="note" aria-label="Coming soon updates">
-        <span class="notice-badge mono">Coming soon</span>
-        <p class="notice-text">
-          <strong>Not yet included:</strong> Traffy Fondue city complaints (0 loaded), 180-point Street View accuracy check (0/180), and Mapillary street photos + computer vision models (0 photos, 0 models) — queued next to fill Bangkok's ~98–99% OSM width/curb-ramp/tactile tag gap.
-        </p>
-      </aside>
+      <div class="live-data-banner" id="heroDataBanner" role="status" aria-live="polite">
+        <span class="status-dot-sm" id="heroDataDot" aria-hidden="true"></span>
+        <span id="heroDataBannerText">OpenStreetMap 50-district baseline active. Additional real datasets (Traffy Fondue, CV detections, 180-point accuracy check) auto-display once synced.</span>
+      </div>
     </section>
 
     <!-- 2. Top 5 vs Bottom 5 At a Glance -->
@@ -170,7 +174,108 @@ __CSS_BUNDLE__
           <div class="map-status-pill" id="mapStatusPill" aria-live="polite">
             Hover or select a district · 50 districts audited
           </div>
-          <button type="button" class="btn-secondary is-hidden" id="btnClearActiveRoute">Clear trip route</button>
+          <button type="button" class="btn-secondary btn-sm is-hidden" id="btnClearActiveRoute">Clear trip route</button>
+        </div>
+      </div>
+
+      <!-- Bangkok Multimodal Navigation Panel -->
+      <section class="nav-panel-card" id="bangkokNavPanel" aria-label="Bangkok wheelchair and bicycle navigation">
+        <div class="nav-panel-top">
+          <div class="nav-mode-tabs" role="tablist" aria-label="Routing mode">
+            <button type="button" role="tab" class="nav-mode-tab active" data-mode="all" aria-selected="true">Compare All</button>
+            <button type="button" role="tab" class="nav-mode-tab" data-mode="wheelchair" aria-selected="false">Wheelchair</button>
+            <button type="button" role="tab" class="nav-mode-tab" data-mode="bicycle" aria-selected="false">Bicycle</button>
+          </div>
+
+          <label class="obs-avoid-toggle">
+            <input type="checkbox" id="toggleAvoidObstacles" checked />
+            <span>Avoid reported obstacles (Traffy + CV)</span>
+          </label>
+        </div>
+
+        <div class="nav-inputs-grid">
+          <div class="nav-field">
+            <label for="navOriginInput" class="nav-field-label">Origin (A)</label>
+            <div class="nav-input-row">
+              <div class="nav-autocomplete-wrap">
+                <input id="navOriginInput" type="search" placeholder="Search place or district (e.g., Hua Lamphong)..." autocomplete="off" aria-autocomplete="list" aria-controls="navOriginSuggest" />
+                <div id="navOriginSuggest" class="nav-suggest-list" role="listbox" hidden></div>
+              </div>
+              <button type="button" class="btn-secondary btn-sm" id="btnPickOrigin" title="Click on map to set origin">Pick A</button>
+            </div>
+          </div>
+
+          <div class="nav-swap-wrap">
+            <button type="button" class="btn-icon-swap" id="btnSwapRoute" title="Swap origin and destination" aria-label="Swap origin and destination">⇄</button>
+          </div>
+
+          <div class="nav-field">
+            <label for="navDestInput" class="nav-field-label">Destination (B)</label>
+            <div class="nav-input-row">
+              <div class="nav-autocomplete-wrap">
+                <input id="navDestInput" type="search" placeholder="Search place or district (e.g., Lumphini Park)..." autocomplete="off" aria-autocomplete="list" aria-controls="navDestSuggest" />
+                <div id="navDestSuggest" class="nav-suggest-list" role="listbox" hidden></div>
+              </div>
+              <button type="button" class="btn-secondary btn-sm" id="btnPickDest" title="Click on map to set destination">Pick B</button>
+            </div>
+          </div>
+
+          <div class="nav-action-btns">
+            <button type="button" class="btn-primary btn-sm" id="btnComputeRoute">Route</button>
+            <button type="button" class="btn-secondary btn-sm" id="btnClearNavRoute">Clear</button>
+          </div>
+        </div>
+
+        <div class="nav-presets-row" aria-label="Quick cross-district route presets">
+          <span class="nav-presets-label">Presets:</span>
+          <button type="button" class="preset-chip" data-orig="13.7392,100.5167" data-orig-label="Hua Lamphong Station" data-dest="13.7289,100.5396" data-dest-label="Lumphini Park">Hua Lamphong → Lumphini</button>
+          <button type="button" class="preset-chip" data-orig="13.7208,100.4578" data-orig-label="Bang Wa BTS" data-dest="13.7222,100.4932" data-dest-label="Wongwian Yai">Bang Wa → Wongwian Yai</button>
+          <button type="button" class="preset-chip" data-orig="13.7441449,100.5421288" data-orig-label="Chidlom Skywalk East" data-dest="13.7441894,100.5418950" data-dest-label="Chidlom Skywalk West">Chidlom Skywalk</button>
+          <button type="button" class="preset-chip" data-orig="13.7388,100.5082" data-orig-label="Yaowarat (Chinatown)" data-dest="13.7563,100.4926" data-dest-label="Grand Palace">Yaowarat → Grand Palace</button>
+          <span class="nav-engine-note mono" id="navEngineNote">Local server required for custom live routing</span>
+        </div>
+
+        <div id="navFeedback" class="nav-feedback is-hidden" aria-live="polite"></div>
+
+        <div id="navResultsWrap" class="nav-results-wrap is-hidden">
+          <div class="nav-compare-grid" id="navCompareGrid"></div>
+          <details class="nav-directions-details" id="navDirectionsDetails">
+            <summary>Step-by-Step Directions</summary>
+            <div id="navDirectionsBody" class="nav-directions-body"></div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Obstacles Map Filter Bar -->
+      <div class="obstacles-toolbar" id="obstaclesToolbar" aria-label="Obstacles map filters">
+        <div class="obs-toolbar-top">
+          <label class="obs-master-toggle">
+            <input type="checkbox" id="toggleObstaclesLayer" />
+            <span class="swatch-dot swatch-amber" aria-hidden="true"></span>
+            <span>Obstacles Map</span>
+            <span class="mono obs-count-pill" id="obsToolbarCount">0</span>
+          </label>
+          <div class="obs-source-group" role="group" aria-label="Obstacle data source filter">
+            <label for="obsSourceSelect" class="sr-only">Obstacle source</label>
+            <select id="obsSourceSelect" class="obs-source-select">
+              <option value="all">All sources</option>
+              <option value="traffy">Traffy Fondue</option>
+              <option value="cv">CV Detected</option>
+              <option value="osm">OSM Barriers</option>
+            </select>
+          </div>
+          <span class="obs-status-note" id="obsStatusNote">Toggle on to inspect real reported complaints, CV detections, and stair/narrow barriers in the current map view.</span>
+        </div>
+        <div class="obs-chips-row is-hidden" id="obsCategoryChips" role="group" aria-label="Obstacle category filters">
+          <button type="button" class="filter-chip active" data-obs-cat="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-chip" data-obs-cat="vendor_encroachment" aria-pressed="false">Vendors</button>
+          <button type="button" class="filter-chip" data-obs-cat="parked_vehicle_on_sidewalk" aria-pressed="false">Parked Vehicles</button>
+          <button type="button" class="filter-chip" data-obs-cat="damaged_or_uneven_pavement" aria-pressed="false">Broken Pavement</button>
+          <button type="button" class="filter-chip" data-obs-cat="utility_or_infrastructure_obstruction" aria-pressed="false">Utility Poles</button>
+          <button type="button" class="filter-chip" data-obs-cat="unramped_stairs" aria-pressed="false">Un-ramped Stairs</button>
+          <button type="button" class="filter-chip" data-obs-cat="narrow_width" aria-pressed="false">Narrow &lt;1.5m</button>
+          <button type="button" class="filter-chip" data-obs-cat="missing_or_blocked_curb_ramp" aria-pressed="false">Curb/Tactile</button>
+          <button type="button" class="filter-chip" data-obs-cat="flooding_or_drainage_hazard" aria-pressed="false">Flooding</button>
         </div>
       </div>
 
@@ -287,6 +392,11 @@ __CSS_BUNDLE__
                   <span>All unmapped footpaths (~2,940 km)</span>
                 </label>
                 <label class="check-row">
+                  <input type="checkbox" id="toggleObstaclesInPopover" />
+                  <span class="swatch-dot swatch-amber" aria-hidden="true"></span>
+                  <span>Obstacles (Traffy / CV / OSM)</span>
+                </label>
+                <label class="check-row">
                   <input type="checkbox" id="toggleDistricts" checked />
                   <span class="swatch-square swatch-blue" aria-hidden="true"></span>
                   <span>District color shading</span>
@@ -320,6 +430,8 @@ __CSS_BUNDLE__
             <span class="legend-item is-hidden" data-leg="unmapped"><span class="swatch-line swatch-slate"></span>Unmapped footpaths</span>
             <span class="legend-item is-hidden" data-leg="route-foot"><span class="swatch-dashed swatch-charcoal"></span>On foot</span>
             <span class="legend-item is-hidden" data-leg="route-wc"><span class="swatch-line swatch-emerald"></span>Wheelchair route</span>
+            <span class="legend-item is-hidden" data-leg="route-bike"><span class="swatch-line swatch-sky"></span>Bicycle route</span>
+            <span class="legend-item is-hidden" data-leg="obstacles"><span class="swatch-dot swatch-amber"></span>Obstacles</span>
           </div>
         </div>
 
@@ -438,7 +550,55 @@ __CSS_BUNDLE__
       </article>
     </section>
 
-    <!-- 6. How Scores Work Accordion -->
+    <!-- 6. Data, AI/CV & 180-Point Accuracy Check -->
+    <section class="section container" id="data-quality" aria-labelledby="dq-title">
+      <div class="section-head">
+        <h2 id="dq-title" class="section-title">Data, AI/CV &amp; 180-Point Accuracy Check</h2>
+        <p class="section-subtitle">
+          Live transparency status for real Bangkok datasets, trained computer vision models, and empirical Street View validation. Values update automatically once synced.
+        </p>
+      </div>
+
+      <div class="dq-grid" id="dataQualityGrid">
+        <article class="dq-card" id="dqCardOsm">
+          <div class="dq-card-head">
+            <h3 class="dq-card-title">OpenStreetMap Baseline</h3>
+            <span class="dq-badge dq-badge-live mono" id="dqOsmBadge">Loaded</span>
+          </div>
+          <p class="dq-metric mono" id="dqOsmMetric">—</p>
+          <p class="dq-desc" id="dqOsmDesc">50 Bangkok districts audited with strict separation between wheelchair-ready paths and bicycle lanes.</p>
+        </article>
+
+        <article class="dq-card" id="dqCardTraffy">
+          <div class="dq-card-head">
+            <h3 class="dq-card-title">Traffy Fondue Complaints</h3>
+            <span class="dq-badge dq-badge-pending mono" id="dqTraffyBadge">Awaiting sync</span>
+          </div>
+          <p class="dq-metric mono" id="dqTraffyMetric">Not synced yet</p>
+          <p class="dq-desc" id="dqTraffyDesc">Real Thai/English sidewalk, vendor, parking, pavement, and flooding reports mapped for obstacle-aware routing.</p>
+        </article>
+
+        <article class="dq-card" id="dqCardCv">
+          <div class="dq-card-head">
+            <h3 class="dq-card-title">Street Imagery &amp; AI/CV Model</h3>
+            <span class="dq-badge dq-badge-pending mono" id="dqCvBadge">Awaiting sync</span>
+          </div>
+          <p class="dq-metric mono" id="dqCvMetric">Not synced yet</p>
+          <p class="dq-desc" id="dqCvDesc">Multi-task computer vision detections for width, curb ramps, and tactile paving — never overwriting explicit OSM measurements.</p>
+        </article>
+
+        <article class="dq-card" id="dqCardVal">
+          <div class="dq-card-head">
+            <h3 class="dq-card-title">180-Point Accuracy Check</h3>
+            <span class="dq-badge dq-badge-pending mono" id="dqValBadge">Awaiting sync</span>
+          </div>
+          <p class="dq-metric mono" id="dqValMetric">0 / 180 labeled</p>
+          <p class="dq-desc" id="dqValDesc">Stratified Street View precision &amp; recall audit across high-, medium-, and low-confidence Bangkok districts.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 7. How Scores Work Accordion -->
     <section class="section container" id="scoring" aria-labelledby="method-title">
       <div class="section-head">
         <h2 id="method-title" class="section-title">How Scores Work</h2>
@@ -515,6 +675,10 @@ __CSS_BUNDLE__
     const ERROR_AUDIT = __ERROR_AUDIT__;
     const OD_ROUTES = __OD_ROUTES__;
     const CV_GT_GEOJSON = __CV_GT_GEOJSON__;
+    const VALIDATION_METRICS = __VALIDATION_METRICS__;
+    const CV_METRICS = __CV_METRICS__;
+    const TRAFFY_SUMMARY = __TRAFFY_SUMMARY__;
+    const OBSTACLES_META = __OBSTACLES_META__;
   </script>
   <script>
 __JS_BUNDLE__

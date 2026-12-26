@@ -429,10 +429,11 @@ class TestDashboardServerSecurity:
         t = threading.Thread(target=httpd.serve_forever, daemon=True)
         t.start()
         base = f"http://127.0.0.1:{port}"
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
         def fetch(path: str) -> tuple[int, bytes]:
             try:
-                with urllib.request.urlopen(base + path, timeout=10) as resp:
+                with opener.open(base + path, timeout=10) as resp:
                     return resp.status, resp.read()
             except urllib.error.HTTPError as err:
                 return err.code, err.read()
@@ -442,7 +443,9 @@ class TestDashboardServerSecurity:
             assert fetch("/data/walkable_footways.js")[0] == 200
             code_health, body_health = fetch("/api/health")
             assert code_health == 200
-            assert json.loads(body_health)["status"] == "ok"
+            health_json = json.loads(body_health)
+            assert health_json["status"] == "ok"
+            assert health_json["modes"] == ["wheelchair", "bicycle", "ambulatory"]
 
             # Static source & directory disclosure must be blocked
             for blocked in ("/server.py", "/build_dashboard.py", "/README.md", "/data/", "/%00", "/../pyproject.toml"):
@@ -459,8 +462,333 @@ class TestDashboardServerSecurity:
                 "/api/route?orig=inf,100.5&dest=13.73,100.54",
                 "/api/route?orig=999,999&dest=13.73,100.54",
                 "/api/route?orig=bad&dest=13.73,100.54",
+                "/api/route?orig=13.73,100.54&dest=13.74,100.55&mode=scooter",
+                "/api/route?orig=13.73,100.54&dest=13.74,100.55&avoid_obstacles=maybe",
             ):
                 assert fetch(bad_route)[0] == 400, f"Expected 400 for {bad_route}"
+
+            # Obstacles input validation
+            for bad_obs in (
+                "/api/obstacles?bbox=bad",
+                "/api/obstacles?bbox=13.8,100.5,13.7,100.6",
+                "/api/obstacles?bbox=nan,100.5,13.8,100.6",
+                "/api/obstacles?bbox=13.7,100.5,13.8,100.6&source=bogus",
+                "/api/obstacles?bbox=13.7,100.5,13.8,100.6&limit=abc",
+            ):
+                assert fetch(bad_obs)[0] == 400, f"Expected 400 for {bad_obs}"
+
+            code_obs, body_obs = fetch("/api/obstacles?bbox=13.7,100.5,13.8,100.6&limit=9999")
+            assert code_obs == 200
+            assert "obstacles" in json.loads(body_obs)
+
+            # Geocode regex safety & validation
+            code_geo, body_geo = fetch("/api/geocode?q=[")
+            assert code_geo == 200
+            assert json.loads(body_geo)["count"] == 0
+            code_geo_siam, body_geo_siam = fetch("/api/geocode?q=Siam&limit=5")
+            assert code_geo_siam == 200
+            assert json.loads(body_geo_siam)["count"] >= 1
+            assert fetch("/api/geocode?q=Siam&limit=xyz")[0] == 400
+
+            # Validation endpoint returns clean JSON even when optional files absent
+            code_val, body_val = fetch("/api/validation")
+            assert code_val == 200
+            val_json = json.loads(body_val)
+            assert val_json["status"] == "ok"
+            assert "validation_metrics" in val_json
+            assert "cv_metrics" in val_json
+            assert "traffy_summary" in val_json
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+    def test_server_live_multimodal_route_and_obstacles_sqlite(self, tmp_path) -> None:
+        import json
+        import socket
+        import sqlite3
+        import threading
+        import urllib.error
+        import urllib.request
+        from functools import partial
+        from http.server import ThreadingHTTPServer
+
+        from app import server as app_server
+        from src.network.multimodal_router import BangkokMultimodalRouter
+
+        # Build tiny SQLite routing graph
+        graph_db = tmp_path / "bangkok_multimodal_graph.sqlite"
+        conn = sqlite3.connect(graph_db)
+        conn.execute("CREATE TABLE nodes(id INTEGER PRIMARY KEY, lat REAL, lon REAL, x REAL, y REAL)")
+        conn.execute(
+            "CREATE TABLE edges(id INTEGER PRIMARY KEY, u INTEGER, v INTEGER, length_m REAL, name TEXT, "
+            "highway TEXT, surface TEXT, width_m REAL, ev_class TEXT, wc_ok INTEGER, bike_ok INTEGER, "
+            "amb_ok INTEGER, w_wc REAL, w_bike REAL, w_amb REAL, obs_sev REAL, obs_cats TEXT, "
+            "is_stair INTEGER, is_road_conn INTEGER, coords_json TEXT)"
+        )
+        conn.executemany(
+            "INSERT INTO nodes VALUES (?, ?, ?, ?, ?)",
+            [
+                (1, 13.7300, 100.5400, 666500.0, 1518200.0),
+                (2, 13.7310, 100.5400, 666500.0, 1518310.0),
+            ],
+        )
+        conn.execute(
+            "INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                10, 1, 2, 110.0, "Rama IV Footpath", "sidewalk", "concrete", 2.0, "verified_wheelchair",
+                1, 1, 1, 99.0, 105.0, 110.0, 0.0, "", 0, 0,
+                json.dumps([[13.7300, 100.5400], [13.7310, 100.5400]]),
+            ),
+        )
+        conn.commit()
+        conn.close()
+
+        # Build tiny SQLite obstacles DB
+        obs_db = tmp_path / "bangkok_traffy_obstacles.sqlite"
+        oconn = sqlite3.connect(obs_db)
+        oconn.execute(
+            "CREATE TABLE obstacles(id TEXT PRIMARY KEY, source TEXT, category TEXT, district_name_en TEXT, "
+            "state TEXT, timestamp TEXT, description TEXT, photo_url TEXT, lat REAL, lon REAL, severity REAL, is_open INTEGER)"
+        )
+        oconn.execute(
+            "INSERT INTO obstacles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "t1", "traffy", "vendor_encroachment", "Pathum Wan", "open", "2026-10-01",
+                "Blocked sidewalk vendor stall", "https://example.com/photo.jpg", 13.7305, 100.5402, 0.8, 1,
+            ),
+        )
+        oconn.commit()
+        oconn.close()
+
+        orig_router = app_server._MULTIMODAL_ROUTER
+        orig_obs_path = app_server._OBSTACLES_SQLITE_PATH
+        app_server._MULTIMODAL_ROUTER = BangkokMultimodalRouter(sqlite_path=graph_db)
+        app_server._OBSTACLES_SQLITE_PATH = obs_db
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        handler = partial(app_server.AccessibilityDashboardHandler, directory=str(app_server.APP_DIR))
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        base = f"http://127.0.0.1:{port}"
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+        def fetch(path: str) -> tuple[int, bytes]:
+            try:
+                with opener.open(base + path, timeout=10) as resp:
+                    return resp.status, resp.read()
+            except urllib.error.HTTPError as err:
+                return err.code, err.read()
+
+        try:
+            code_r, body_r = fetch("/api/route?orig=13.7300,100.5400&dest=13.7310,100.5400&mode=bicycle")
+            assert code_r == 200
+            rj = json.loads(body_r)
+            assert rj["reachable_bicycle"] is True
+            assert rj["engine"] == "sqlite_astar"
+            assert rj["bicycle"]["distance_m"] == 110.0
+
+            code_o, body_o = fetch("/api/obstacles?bbox=13.72,100.53,13.74,100.55&source=traffy&category=vendor_encroachment")
+            assert code_o == 200
+            oj = json.loads(body_o)
+            assert oj["count"] == 1
+            assert oj["obstacles"][0]["id"] == "t1"
+        finally:
+            app_server._MULTIMODAL_ROUTER.close()
+            app_server._MULTIMODAL_ROUTER = orig_router
+            app_server._OBSTACLES_SQLITE_PATH = orig_obs_path
+            httpd.shutdown()
+            httpd.server_close()
+
+
+class TestBicycleAndObstacleRouting:
+    """Verify bicycle routing separation, obstacle avoidance, and compact SQLite router."""
+
+    def test_bicycle_subgraph_vs_wheelchair_subgraph_rules(self) -> None:
+        from src.network.build_graph import build_bicycle_subgraph, build_wheelchair_subgraph
+
+        net = gpd.GeoDataFrame(
+            [
+                {
+                    "feature_id": "cw_1",
+                    "network_type": "cycleway",
+                    "highway": "cycleway",
+                    "accessible_status": "walkable",
+                    "accessibility_evidence_class": "bicycle_shared_evidence",
+                    "bicycle": "designated",
+                    "width_m": 2.5,
+                    "surface": "asphalt",
+                    "geometry": LineString([(100.540, 13.730), (100.541, 13.730)]),
+                },
+                {
+                    "feature_id": "stair_bike_1",
+                    "network_type": "stairs",
+                    "highway": "steps",
+                    "accessible_status": "barrier_stairs",
+                    "accessibility_evidence_class": "bicycle_shared_evidence",
+                    "bicycle": "yes",
+                    "ramp_bicycle": "yes",
+                    "width_m": None,
+                    "surface": "concrete",
+                    "geometry": LineString([(100.541, 13.730), (100.542, 13.730)]),
+                },
+                {
+                    "feature_id": "stair_unramped",
+                    "network_type": "stairs",
+                    "highway": "steps",
+                    "accessible_status": "barrier_stairs",
+                    "accessibility_evidence_class": "barrier_stairs",
+                    "bicycle": "unknown",
+                    "ramp_bicycle": "no",
+                    "width_m": None,
+                    "surface": "concrete",
+                    "geometry": LineString([(100.542, 13.730), (100.543, 13.730)]),
+                },
+                {
+                    "feature_id": "mw_1",
+                    "network_type": "road_connector",
+                    "highway": "motorway",
+                    "accessible_status": "walkable",
+                    "accessibility_evidence_class": "walkable_unverified",
+                    "bicycle": "yes",
+                    "width_m": 10.0,
+                    "surface": "asphalt",
+                    "geometry": LineString([(100.543, 13.730), (100.544, 13.730)]),
+                },
+                {
+                    "feature_id": "sw_nobike",
+                    "network_type": "sidewalk",
+                    "highway": "footway",
+                    "accessible_status": "walkable",
+                    "accessibility_evidence_class": "verified_wheelchair",
+                    "bicycle": "no",
+                    "width_m": 2.2,
+                    "surface": "concrete",
+                    "geometry": LineString([(100.544, 13.730), (100.545, 13.730)]),
+                },
+            ],
+            crs="EPSG:4326",
+        )
+        G = build_pedestrian_graph(net, snap_tolerance_m=2.0)
+        G_wc = build_wheelchair_subgraph(G)
+        G_bk = build_bicycle_subgraph(G)
+
+        wc_ids = {d["feature_id"] for _, _, d in G_wc.edges(data=True)}
+        bk_ids = {d["feature_id"] for _, _, d in G_bk.edges(data=True)}
+
+        assert wc_ids == {"sw_nobike"}
+        assert bk_ids == {"cw_1", "stair_bike_1"}
+
+    def test_sqlite_router_obstacle_avoidance_and_turn_by_turn(self, tmp_path) -> None:
+        import json
+        import sqlite3
+
+        from src.network.multimodal_router import (
+            BangkokMultimodalRouter,
+            load_places_index,
+            query_obstacles_sqlite,
+            search_places,
+        )
+
+        from pyproj import Transformer
+
+        to_utm = Transformer.from_crs("EPSG:4326", "EPSG:32647", always_xy=True)
+        n1_x, n1_y = to_utm.transform(100.5400, 13.7300)
+        n2_x, n2_y = to_utm.transform(100.5410, 13.7300)
+        n3_x, n3_y = to_utm.transform(100.5405, 13.7305)
+
+        db_path = tmp_path / "graph.sqlite"
+        conn = sqlite3.connect(db_path)
+        conn.execute("CREATE TABLE nodes(id INTEGER PRIMARY KEY, lat REAL, lon REAL, x REAL, y REAL)")
+        conn.execute(
+            "CREATE TABLE edges(id INTEGER PRIMARY KEY, u INTEGER, v INTEGER, length_m REAL, name TEXT, "
+            "highway TEXT, surface TEXT, width_m REAL, ev_class TEXT, wc_ok INTEGER, bike_ok INTEGER, "
+            "amb_ok INTEGER, w_wc REAL, w_bike REAL, w_amb REAL, obs_sev REAL, obs_cats TEXT, "
+            "is_stair INTEGER, is_road_conn INTEGER, coords_json TEXT)"
+        )
+        conn.executemany(
+            "INSERT INTO nodes VALUES (?, ?, ?, ?, ?)",
+            [
+                (1, 13.7300, 100.5400, n1_x, n1_y),
+                (2, 13.7300, 100.5410, n2_x, n2_y),
+                (3, 13.7305, 100.5405, n3_x, n3_y),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    1, 1, 2, 108.0, "Direct Blocked Soi", "sidewalk", "asphalt", 2.0, "verified_wheelchair",
+                    1, 1, 1, 97.2, 108.0, 108.0, 0.95, "vendor_encroachment", 0, 0,
+                    json.dumps([[13.7300, 100.5400], [13.7300, 100.5410]]),
+                ),
+                (
+                    2, 1, 3, 77.0, "Clean Bypass Walk", "sidewalk", "concrete", 2.2, "verified_wheelchair",
+                    1, 1, 1, 69.3, 77.0, 77.0, 0.0, "", 0, 0,
+                    json.dumps([[13.7300, 100.5400], [13.7305, 100.5405]]),
+                ),
+                (
+                    3, 3, 2, 77.0, "Clean Bypass Walk", "sidewalk", "concrete", 2.2, "verified_wheelchair",
+                    1, 1, 1, 69.3, 77.0, 77.0, 0.0, "", 0, 0,
+                    json.dumps([[13.7305, 100.5405], [13.7300, 100.5410]]),
+                ),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+        router = BangkokMultimodalRouter(sqlite_path=db_path)
+        try:
+            r_no_avoid = router.route((13.7300, 100.5400), (13.7300, 100.5410), mode="all", avoid_obstacles=False)
+            assert r_no_avoid["engine"] == "sqlite_astar"
+            assert r_no_avoid["wheelchair"]["distance_m"] == 108.0
+            assert r_no_avoid["wheelchair"]["obstacle_exposure_count"] == 1
+
+            r_avoid = router.route((13.7300, 100.5400), (13.7300, 100.5410), mode="all", avoid_obstacles=True)
+            assert r_avoid["wheelchair"]["distance_m"] == 154.0
+            assert r_avoid["wheelchair"]["obstacle_exposure_count"] == 0
+            assert r_avoid["obstacles_avoided_count"] == 1
+            assert r_avoid["wheelchair"]["estimated_duration_min"] > 0
+            assert r_avoid["bicycle"]["estimated_duration_min"] > 0
+            assert len(r_avoid["wheelchair"]["turn_by_turn"]) == 1
+            assert r_avoid["wheelchair"]["turn_by_turn"][0]["street_name"] == "Clean Bypass Walk"
+        finally:
+            router.close()
+
+        # Verify query_obstacles_sqlite sanitizes unsafe photo URLs
+        obs_db = tmp_path / "obs.sqlite"
+        oc = sqlite3.connect(obs_db)
+        oc.execute(
+            "CREATE TABLE obstacles(id TEXT PRIMARY KEY, source TEXT, category TEXT, district_name_en TEXT, "
+            "state TEXT, timestamp TEXT, description TEXT, photo_url TEXT, lat REAL, lon REAL, severity REAL, is_open INTEGER)"
+        )
+        oc.executemany(
+            "INSERT INTO obstacles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                ("o1", "cv", "damaged_or_uneven_pavement", "Bang Rak", "open", "2026-10-02", "Crack", "javascript:alert(1)", 13.73, 100.54, 0.7, 1),
+                ("o2", "traffy", "flooding_or_drainage_hazard", "Sathon", "closed", "2026-10-03", "Drain", "https://safe.example/img.jpg", 13.73, 100.54, 0.5, 0),
+            ],
+        )
+        oc.commit()
+        oc.close()
+        res_obs = query_obstacles_sqlite(obs_db, 13.72, 100.53, 13.74, 100.55)
+        assert len(res_obs) == 2
+        by_id = {x["id"]: x for x in res_obs}
+        assert by_id["o1"]["photo_url"] == ""
+        assert by_id["o2"]["photo_url"] == "https://safe.example/img.jpg"
+
+        # Verify places loader + regex-safe search
+        import gzip
+
+        places_gz = tmp_path / "places.json.gz"
+        with gzip.open(places_gz, "wt", encoding="utf-8") as fh:
+            json.dump(
+                [{"name": "Lumphini Park", "name_th": "สวนลุมพินี", "kind": "park", "district": "Pathum Wan", "lat": 13.73, "lon": 100.54}],
+                fh,
+            )
+        loaded_places = load_places_index(places_gz)
+        assert len(search_places(loaded_places, "ลุมพินี")) == 1
+        assert len(search_places(loaded_places, "[")) == 0

@@ -180,6 +180,21 @@
       .replace(/'/g, "&#39;");
   }
 
+  function safeHttpsUrl(rawUrl) {
+    if (!rawUrl) return "";
+    try {
+      const parsed = new URL(String(rawUrl));
+      return parsed.protocol === "https:" ? parsed.href : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  const SAFE_VALIDATION = (typeof VALIDATION_METRICS === "object" && VALIDATION_METRICS) ? VALIDATION_METRICS : null;
+  const SAFE_CV_METRICS = (typeof CV_METRICS === "object" && CV_METRICS) ? CV_METRICS : null;
+  const SAFE_TRAFFY_SUMMARY = (typeof TRAFFY_SUMMARY === "object" && TRAFFY_SUMMARY) ? TRAFFY_SUMMARY : null;
+  const SAFE_OBSTACLES_META = (typeof OBSTACLES_META === "object" && OBSTACLES_META) ? OBSTACLES_META : null;
+
   function getDisplayScore(rawScore) {
     return Math.round(Number(rawScore) || 0);
   }
@@ -439,6 +454,7 @@
   const cvGtLayerGroup = L.layerGroup().addTo(map);
   const bikeSharedLayerGroup = L.layerGroup();
   const walkableLayerGroup = L.layerGroup();
+  const obstaclesLayerGroup = L.layerGroup();
   const routesLayerGroup = L.layerGroup().addTo(map);
   const customRouteLayer = L.layerGroup().addTo(map);
 
@@ -635,7 +651,8 @@
       stairs: document.getElementById("toggleStairs")?.checked,
       audit: document.getElementById("toggleCvGt")?.checked,
       bike: document.getElementById("toggleBikeShared")?.checked,
-      unmapped: document.getElementById("toggleWalkable")?.checked
+      unmapped: document.getElementById("toggleWalkable")?.checked,
+      obstacles: document.getElementById("toggleObstaclesLayer")?.checked
     };
     Object.entries(legMap).forEach(([key, isOn]) => {
       const item = document.querySelector(`.legend-item[data-leg="${key}"]`);
@@ -1077,11 +1094,13 @@
   const btnClearActiveRoute = document.getElementById("btnClearActiveRoute");
   let activeRouteId = null;
 
-  function setRouteLegendVisible(show) {
+  function setRouteLegendVisible(show, hasBike = false) {
     ["route-foot", "route-wc"].forEach((k) => {
       const el = document.querySelector(`.legend-item[data-leg="${k}"]`);
       if (el) el.classList.toggle("is-hidden", !show);
     });
+    const bikeLeg = document.querySelector('.legend-item[data-leg="route-bike"]');
+    if (bikeLeg) bikeLeg.classList.toggle("is-hidden", !(show && hasBike));
     if (btnClearActiveRoute) {
       btnClearActiveRoute.classList.toggle("is-hidden", !show);
     }
@@ -1104,6 +1123,7 @@
 
     const amb = routeObj.ambulatory;
     const wc = routeObj.wheelchair;
+    const bike = routeObj.bicycle;
 
     if (amb && amb.coords_segments) {
       amb.coords_segments.forEach((seg) => {
@@ -1115,6 +1135,18 @@
         })
           .bindTooltip(
             `<strong>On foot route</strong><div class="tip-sub">${esc(formatMeters(amb.distance_m))} · ${esc(amb.stairs_traversed || 0)} stairway(s)</div>`,
+            { className: "bkk-tooltip" }
+          )
+          .addTo(routesLayerGroup);
+        seg.forEach((pt) => latlngs.push(pt));
+      });
+    }
+
+    if (bike && bike.coords_segments) {
+      bike.coords_segments.forEach((seg) => {
+        L.polyline(seg, { color: "#0284c7", weight: 3.8, opacity: 0.85 })
+          .bindTooltip(
+            `<strong>Bicycle route</strong><div class="tip-sub">${esc(formatMeters(bike.distance_m))}</div>`,
             { className: "bkk-tooltip" }
           )
           .addTo(routesLayerGroup);
@@ -1161,7 +1193,7 @@
       latlngs.push(routeObj.dest_latlon);
     }
 
-    setRouteLegendVisible(true);
+    setRouteLegendVisible(true, Boolean(bike));
     document.querySelectorAll(".trip-card").forEach((c) => {
       c.classList.toggle("active", c.dataset.odId === routeObj.od_id);
     });
@@ -1254,7 +1286,7 @@
   }
   renderTripCards();
 
-  // Zero-404 Local Routing Guard: probe /api/health ONLY on localhost / 127.0.0.1
+  // Zero-404 Local Server Integration: Navigation Panel, Geocode, Obstacles & Validation
   const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
   const localRoutingBar = document.getElementById("localRoutingBar");
   const tripsStatusNote = document.getElementById("tripsStatusNote");
@@ -1262,18 +1294,685 @@
   const btnPickRouteMode = document.getElementById("btnPickRouteMode");
   const btnClearCustomRoute = document.getElementById("btnClearCustomRoute");
 
-  let pickMode = false;
+  let liveApiReady = false;
+  let pickMode = null; // null | "legacy" | "origin" | "dest"
   let pickPoints = [];
+  let navOrigin = null; // { lat, lon, label }
+  let navDest = null;   // { lat, lon, label }
+  let navMode = "all";  // "all" | "wheelchair" | "bicycle"
+  let obsCategoryFilter = "all";
+  let obsSourceFilter = "all";
+  let obsFetchController = null;
+  let obsFetchTimer = null;
+  let obsSummaryLoaded = false;
+
+  const navOriginInput = document.getElementById("navOriginInput");
+  const navDestInput = document.getElementById("navDestInput");
+  const navOriginSuggest = document.getElementById("navOriginSuggest");
+  const navDestSuggest = document.getElementById("navDestSuggest");
+  const navFeedback = document.getElementById("navFeedback");
+  const navResultsWrap = document.getElementById("navResultsWrap");
+  const navCompareGrid = document.getElementById("navCompareGrid");
+  const navDirectionsBody = document.getElementById("navDirectionsBody");
+  const navEngineNote = document.getElementById("navEngineNote");
+  const toggleAvoidObstacles = document.getElementById("toggleAvoidObstacles");
+
+  const toggleObstaclesLayer = document.getElementById("toggleObstaclesLayer");
+  const toggleObstaclesInPopover = document.getElementById("toggleObstaclesInPopover");
+  const obsCategoryChips = document.getElementById("obsCategoryChips");
+  const obsSourceSelect = document.getElementById("obsSourceSelect");
+  const obsToolbarCount = document.getElementById("obsToolbarCount");
+  const obsStatusNote = document.getElementById("obsStatusNote");
+
+  function setNavFeedback(text, isError = false) {
+    if (!navFeedback) return;
+    if (!text) {
+      navFeedback.classList.add("is-hidden");
+      navFeedback.classList.remove("is-error");
+      navFeedback.textContent = "";
+      return;
+    }
+    navFeedback.classList.remove("is-hidden");
+    navFeedback.classList.toggle("is-error", isError);
+    navFeedback.textContent = text;
+  }
+
+  function formatDuration(mins) {
+    const m = Number(mins);
+    if (!Number.isFinite(m) || m <= 0) return "—";
+    if (m < 1) return "<1 min";
+    if (m < 60) return `${Math.round(m)} min`;
+    const h = Math.floor(m / 60);
+    const rem = Math.round(m % 60);
+    return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
+  }
+
+  function buildOfflinePlaceMatches(query) {
+    const q = String(query || "").trim().toLowerCase();
+    const out = [];
+    Object.entries(DISTRICT_HUBS_INDEX).forEach(([distName, info]) => {
+      if (!info.focusLatLon) return;
+      const hay = `${distName} ${info.label} ${(info.keywords || []).join(" ")}`.toLowerCase();
+      if (!q || hay.includes(q)) {
+        out.push({
+          name: info.label.split("·")[0].trim(),
+          name_th: "",
+          kind: "landmark",
+          district: distName,
+          lat: info.focusLatLon[0],
+          lon: info.focusLatLon[1]
+        });
+      }
+    });
+    if (q) {
+      sortedByRank.forEach((f) => {
+        const p = f.properties;
+        const hay = `${p.district_name_en || ""} ${p.name || ""}`.toLowerCase();
+        if (hay.includes(q) && !out.some((item) => item.district === p.district_name_en && item.kind === "district")) {
+          const b = districtFeatureMap[p.district_name_en]?.layer?.getBounds();
+          if (b) {
+            const c = b.getCenter();
+            out.push({
+              name: p.district_name_en,
+              name_th: p.name || "",
+              kind: "district",
+              district: p.district_name_en,
+              lat: Number(c.lat.toFixed(6)),
+              lon: Number(c.lng.toFixed(6))
+            });
+          }
+        }
+      });
+    }
+    return out.slice(0, 8);
+  }
+
+  function renderSuggestList(container, items, targetSlot) {
+    if (!container) return;
+    if (!items || items.length === 0) {
+      container.hidden = true;
+      container.innerHTML = "";
+      return;
+    }
+    container.innerHTML = items.map((item) => `
+      <button
+        type="button"
+        class="nav-suggest-item"
+        role="option"
+        data-lat="${esc(item.lat)}"
+        data-lon="${esc(item.lon)}"
+        data-label="${esc(item.name)}"
+        data-slot="${esc(targetSlot)}"
+      >
+        <span class="nav-suggest-name">${esc(item.name)} ${item.name_th ? `<span lang="th" class="rank-thai">${esc(item.name_th)}</span>` : ""}</span>
+        <span class="nav-suggest-meta">${esc(item.kind || "place")}${item.district ? ` · ${esc(item.district)}` : ""}</span>
+      </button>
+    `).join("");
+    container.hidden = false;
+  }
+
+  function setupAutocomplete(inputEl, suggestEl, slot) {
+    let timer = null;
+    inputEl?.addEventListener("input", () => {
+      if (timer) clearTimeout(timer);
+      const q = inputEl.value.trim();
+      if (slot === "origin") navOrigin = null;
+      else navDest = null;
+      if (q.length < 2) {
+        suggestEl.hidden = true;
+        return;
+      }
+      timer = setTimeout(async () => {
+        if (liveApiReady) {
+          try {
+            const resp = await fetch(`/api/geocode?q=${encodeURIComponent(q)}&limit=8`);
+            if (resp.ok) {
+              const data = await resp.json();
+              renderSuggestList(suggestEl, data.results || [], slot);
+              return;
+            }
+          } catch (_) {
+            // Fall through to offline index
+          }
+        }
+        renderSuggestList(suggestEl, buildOfflinePlaceMatches(q), slot);
+      }, 180);
+    });
+
+    suggestEl?.addEventListener("click", (e) => {
+      const btn = e.target.closest(".nav-suggest-item");
+      if (!btn) return;
+      const lat = Number(btn.dataset.lat);
+      const lon = Number(btn.dataset.lon);
+      const label = btn.dataset.label || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+      if (slot === "origin") {
+        navOrigin = { lat, lon, label };
+        if (navOriginInput) navOriginInput.value = label;
+      } else {
+        navDest = { lat, lon, label };
+        if (navDestInput) navDestInput.value = label;
+      }
+      suggestEl.hidden = true;
+      drawNavEndpoints();
+    });
+  }
+
+  setupAutocomplete(navOriginInput, navOriginSuggest, "origin");
+  setupAutocomplete(navDestInput, navDestSuggest, "dest");
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".nav-autocomplete-wrap")) {
+      if (navOriginSuggest) navOriginSuggest.hidden = true;
+      if (navDestSuggest) navDestSuggest.hidden = true;
+    }
+  });
+
+  function drawNavEndpoints() {
+    customRouteLayer.eachLayer((layer) => {
+      if (layer.options && layer.options._isNavEndpoint) {
+        customRouteLayer.removeLayer(layer);
+      }
+    });
+    if (navOrigin) {
+      L.circleMarker([navOrigin.lat, navOrigin.lon], {
+        radius: 7,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#0369a1",
+        fillOpacity: 1,
+        _isNavEndpoint: true
+      }).bindTooltip(`<strong>Origin (A)</strong><div class="tip-sub">${esc(navOrigin.label)}</div>`, { className: "bkk-tooltip" }).addTo(customRouteLayer);
+    }
+    if (navDest) {
+      L.circleMarker([navDest.lat, navDest.lon], {
+        radius: 7,
+        color: "#ffffff",
+        weight: 2,
+        fillColor: "#be123c",
+        fillOpacity: 1,
+        _isNavEndpoint: true
+      }).bindTooltip(`<strong>Destination (B)</strong><div class="tip-sub">${esc(navDest.label)}</div>`, { className: "bkk-tooltip" }).addTo(customRouteLayer);
+    }
+  }
+
+  function renderNavModeCard(label, key, data, extras = {}) {
+    const reached = Boolean(data);
+    const cls = `nav-mode-card is-${key}`;
+    if (!reached) {
+      return `
+        <article class="${cls}">
+          <div class="nav-mode-card-head">
+            <span class="nav-mode-title">${esc(label)}</span>
+            <span class="nav-mode-eta mono">Unavailable</span>
+          </div>
+          <div class="nav-mode-dist mono">No route</div>
+          <div class="nav-mode-meta-list">
+            <span class="nav-pill-mini is-warn">Disconnected or blocked for this mode</span>
+          </div>
+        </article>
+      `;
+    }
+    const dist = Number(data.distance_m || 0);
+    const wcPct = dist > 0 ? Math.round((Number(data.verified_wheelchair_m || 0) / dist) * 100) : 0;
+    const bikePct = dist > 0 ? Math.round(((Number(data.bicycle_infra_m || 0) + Number(data.bicycle_shared_m || 0)) / dist) * 100) : 0;
+    const roadConnM = Math.round(Number(data.roadway_connector_m || 0));
+    const obsCount = Number(data.obstacle_exposure_count || 0);
+    const pills = [];
+    if (key === "wheelchair") {
+      pills.push(`<span class="nav-pill-mini mono">${wcPct}% verified WC</span>`);
+      if (extras.stairsAvoided > 0) pills.push(`<span class="nav-pill-mini mono">Avoids ${esc(extras.stairsAvoided)} stairs</span>`);
+      if (roadConnM > 0) pills.push(`<span class="nav-pill-mini is-warn mono">${roadConnM} m road connector</span>`);
+    } else if (key === "bicycle") {
+      pills.push(`<span class="nav-pill-mini mono">${bikePct}% bike/shared</span>`);
+      if (data.stairs_traversed > 0) pills.push(`<span class="nav-pill-mini is-warn mono">${esc(data.stairs_traversed)} bike-ramp stair</span>`);
+    } else {
+      pills.push(`<span class="nav-pill-mini mono">${esc(data.stairs_traversed || 0)} stairs</span>`);
+    }
+    if (obsCount > 0) {
+      pills.push(`<span class="nav-pill-mini is-warn mono">${obsCount} obstacle${obsCount === 1 ? "" : "s"}</span>`);
+    } else {
+      pills.push(`<span class="nav-pill-mini mono">0 obstacles</span>`);
+    }
+    const warningsHtml = Array.isArray(data.warnings) && data.warnings.length > 0
+      ? `<ul class="nav-mode-warnings">${data.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`
+      : "";
+    return `
+      <article class="${cls}">
+        <div class="nav-mode-card-head">
+          <span class="nav-mode-title">${esc(label)}</span>
+          <span class="nav-mode-eta mono">${esc(formatDuration(data.estimated_duration_min))}</span>
+        </div>
+        <div class="nav-mode-dist mono">${esc(formatMeters(dist))}</div>
+        <div class="nav-mode-meta-list">${pills.join("")}</div>
+        ${warningsHtml}
+      </article>
+    `;
+  }
+
+  function renderTurnByTurn(routeRes) {
+    if (!navDirectionsBody) return;
+    const sections = [];
+    [
+      ["Wheelchair", routeRes.wheelchair],
+      ["Bicycle", routeRes.bicycle],
+      ["Walking", routeRes.ambulatory]
+    ].forEach(([label, modeData]) => {
+      if (!modeData || !Array.isArray(modeData.turn_by_turn) || modeData.turn_by_turn.length === 0) return;
+      const stepsHtml = modeData.turn_by_turn.map((s) => `
+        <li>
+          <span>${esc(s.instruction)}</span>
+          <span class="mono"> (${esc(formatMeters(s.distance_m))})</span>
+          ${s.warning ? `<span class="nav-dir-step-warn">${esc(s.warning)}</span>` : ""}
+        </li>
+      `).join("");
+      sections.push(`<h4 class="nav-dir-group-title">${esc(label)}</h4><ol class="nav-dir-list">${stepsHtml}</ol>`);
+    });
+    navDirectionsBody.innerHTML = sections.length > 0
+      ? sections.join("")
+      : `<p class="nav-suggest-meta">No step-by-step instructions available for this route.</p>`;
+  }
+
+  function plotMultimodalRoute(r) {
+    customRouteLayer.clearLayers();
+    const boundsPts = [];
+
+    if (r.ambulatory && Array.isArray(r.ambulatory.coords_segments)) {
+      r.ambulatory.coords_segments.forEach((seg) => {
+        L.polyline(seg, { color: "#334155", weight: 3.5, dashArray: "7 5", opacity: 0.88 })
+          .bindTooltip(`<strong>Walking route</strong><div class="tip-sub">${esc(formatMeters(r.ambulatory.distance_m))} · ${esc(r.ambulatory.stairs_traversed || 0)} stair(s)</div>`, { className: "bkk-tooltip" })
+          .addTo(customRouteLayer);
+        seg.forEach((pt) => boundsPts.push(pt));
+      });
+    }
+    if (r.bicycle && Array.isArray(r.bicycle.coords_segments)) {
+      r.bicycle.coords_segments.forEach((seg) => {
+        L.polyline(seg, { color: "#ffffff", weight: 6.5, opacity: 0.85 }).addTo(customRouteLayer);
+        L.polyline(seg, { color: "#0284c7", weight: 4.0, opacity: 0.95 })
+          .bindTooltip(`<strong>Bicycle route</strong><div class="tip-sub">${esc(formatMeters(r.bicycle.distance_m))} · ${esc(formatDuration(r.bicycle.estimated_duration_min))}</div>`, { className: "bkk-tooltip" })
+          .addTo(customRouteLayer);
+        seg.forEach((pt) => boundsPts.push(pt));
+      });
+    }
+    if (r.wheelchair && Array.isArray(r.wheelchair.coords_segments)) {
+      r.wheelchair.coords_segments.forEach((seg) => {
+        L.polyline(seg, { color: "#ffffff", weight: 7.5, opacity: 0.95 }).addTo(customRouteLayer);
+        L.polyline(seg, { color: "#059669", weight: 4.5, opacity: 0.98 })
+          .bindTooltip(`<strong>Wheelchair route</strong><div class="tip-sub">${esc(formatMeters(r.wheelchair.distance_m))} · Step-free</div>`, { className: "bkk-tooltip" })
+          .addTo(customRouteLayer);
+        seg.forEach((pt) => boundsPts.push(pt));
+      });
+    }
+
+    drawNavEndpoints();
+    if (navOrigin) boundsPts.push([navOrigin.lat, navOrigin.lon]);
+    if (navDest) boundsPts.push([navDest.lat, navDest.lon]);
+    if (boundsPts.length > 0) {
+      map.fitBounds(L.latLngBounds(boundsPts), { padding: [48, 48], maxZoom: 17, animate: !prefersReducedMotion });
+    }
+    setRouteLegendVisible(true, Boolean(r.bicycle));
+  }
+
+  async function executeMultimodalRoute() {
+    if (!navOrigin || !navDest) {
+      setNavFeedback("Please choose both Origin (A) and Destination (B) via search or Pick A / Pick B.", true);
+      return;
+    }
+    if (!liveApiReady) {
+      setNavFeedback("Live routing requires running `python app/server.py` locally. Try the 7 pre-computed trips below in static mode.", true);
+      return;
+    }
+    const avoid = toggleAvoidObstacles?.checked ? "1" : "0";
+    setNavFeedback("Computing accessible routes...");
+    try {
+      const url = `/api/route?orig=${navOrigin.lat},${navOrigin.lon}&dest=${navDest.lat},${navDest.lon}&mode=${encodeURIComponent(navMode)}&avoid_obstacles=${avoid}`;
+      const resp = await fetch(url);
+      const r = await resp.json();
+      if (!resp.ok) throw new Error(r.error || "Routing error");
+
+      plotMultimodalRoute(r);
+      if (navCompareGrid) {
+        navCompareGrid.innerHTML = [
+          renderNavModeCard("Wheelchair", "wheelchair", r.wheelchair, { stairsAvoided: r.stairs_avoided || 0 }),
+          renderNavModeCard("Bicycle", "bicycle", r.bicycle),
+          renderNavModeCard("Walking", "ambulatory", r.ambulatory)
+        ].join("");
+      }
+      renderTurnByTurn(r);
+      navResultsWrap?.classList.remove("is-hidden");
+      const avoidedMsg = r.obstacles_avoided_count > 0 ? ` · Avoided ${r.obstacles_avoided_count} obstacle segment(s)` : "";
+      setNavFeedback(`Engine: ${r.engine || "live"}${avoidedMsg}`);
+      setStatusPill(`Route ready: ${navOrigin.label} → ${navDest.label}`);
+    } catch (err) {
+      setNavFeedback(`Could not compute route: ${err.message}`, true);
+    }
+  }
+
+  document.querySelectorAll(".nav-mode-tab[data-mode]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      navMode = tab.dataset.mode || "all";
+      document.querySelectorAll(".nav-mode-tab[data-mode]").forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", String(active));
+      });
+      if (navOrigin && navDest && liveApiReady) executeMultimodalRoute();
+    });
+  });
+
+  document.getElementById("btnPickOrigin")?.addEventListener("click", () => {
+    pickMode = "origin";
+    setNavFeedback("Click on the map to place Origin (A).");
+    scrollToMap();
+  });
+  document.getElementById("btnPickDest")?.addEventListener("click", () => {
+    pickMode = "dest";
+    setNavFeedback("Click on the map to place Destination (B).");
+    scrollToMap();
+  });
+  document.getElementById("btnSwapRoute")?.addEventListener("click", () => {
+    const tmp = navOrigin;
+    navOrigin = navDest;
+    navDest = tmp;
+    if (navOriginInput) navOriginInput.value = navOrigin ? navOrigin.label : "";
+    if (navDestInput) navDestInput.value = navDest ? navDest.label : "";
+    drawNavEndpoints();
+    if (navOrigin && navDest && liveApiReady) executeMultimodalRoute();
+  });
+  document.getElementById("btnComputeRoute")?.addEventListener("click", executeMultimodalRoute);
+  document.getElementById("btnClearNavRoute")?.addEventListener("click", () => {
+    navOrigin = null;
+    navDest = null;
+    pickMode = null;
+    if (navOriginInput) navOriginInput.value = "";
+    if (navDestInput) navDestInput.value = "";
+    customRouteLayer.clearLayers();
+    navResultsWrap?.classList.add("is-hidden");
+    setNavFeedback("");
+    setRouteLegendVisible(false);
+  });
+  toggleAvoidObstacles?.addEventListener("change", () => {
+    if (navOrigin && navDest && liveApiReady) executeMultimodalRoute();
+  });
+
+  document.querySelectorAll(".preset-chip[data-orig]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const [olat, olon] = chip.dataset.orig.split(",").map(Number);
+      const [dlat, dlon] = chip.dataset.dest.split(",").map(Number);
+      navOrigin = { lat: olat, lon: olon, label: chip.dataset.origLabel || "Origin" };
+      navDest = { lat: dlat, lon: dlon, label: chip.dataset.destLabel || "Destination" };
+      if (navOriginInput) navOriginInput.value = navOrigin.label;
+      if (navDestInput) navDestInput.value = navDest.label;
+      drawNavEndpoints();
+      if (liveApiReady) {
+        executeMultimodalRoute();
+      } else {
+        map.fitBounds(L.latLngBounds([[olat, olon], [dlat, dlon]]), { padding: [60, 60], maxZoom: 15, animate: !prefersReducedMotion });
+        setNavFeedback("Preset selected. Start `python app/server.py` locally to compute live wheelchair & bicycle paths.");
+      }
+    });
+  });
+
+  // Obstacles Map Layer (Debounced Viewport Fetch + Static Fallback)
+  function formatObstacleCategory(cat) {
+    const mapCat = {
+      vendor_encroachment: "Vendors",
+      parked_vehicle_on_sidewalk: "Parked Vehicles",
+      damaged_or_uneven_pavement: "Broken Pavement",
+      utility_or_infrastructure_obstruction: "Utility Poles",
+      missing_or_blocked_curb_ramp: "Curb / Tactile",
+      flooding_or_drainage_hazard: "Flooding",
+      crossing_or_footbridge_hazard: "Crossing / Footbridge",
+      bike_lane_obstruction: "Bike Lane Obstruction",
+      unramped_stairs: "Un-ramped Stairs",
+      narrow_width: "Narrow (<1.5 m)"
+    };
+    return mapCat[String(cat || "").toLowerCase()] || String(cat || "Obstacle").replace(/_/g, " ");
+  }
+
+  function renderObstacleMarkers(items) {
+    obstaclesLayerGroup.clearLayers();
+    let count = 0;
+    (items || []).forEach((ob) => {
+      const lat = Number(ob.lat);
+      const lon = Number(ob.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      const src = String(ob.source || "traffy").toLowerCase();
+      const fill = src === "cv" ? "#7c3aed" : (src === "osm" ? "#dc2626" : "#d97706");
+      const safePhoto = safeHttpsUrl(ob.photo_url);
+      const srcClass = src === "cv" ? "obs-src-cv" : (src === "osm" ? "obs-src-osm" : "obs-src-traffy");
+      const srcLabel = src === "cv" ? "CV Detected" : (src === "osm" ? "OSM Barrier" : "Traffy Fondue");
+      const metaParts = [];
+      if (ob.district_name_en) metaParts.push(ob.district_name_en);
+      if (ob.state) metaParts.push(String(ob.state).replace(/_/g, " "));
+      if (ob.timestamp) metaParts.push(String(ob.timestamp).slice(0, 10));
+      const cvExtra = (ob.width_m || ob.confidence)
+        ? `<div class="obs-popup-meta">${ob.width_m ? `Width: ${esc(Number(ob.width_m).toFixed(2))} m ` : ""}${ob.confidence ? `· Conf: ${esc(Math.round(Number(ob.confidence) * 100))}%` : ""}</div>`
+        : "";
+      const photoHtml = safePhoto
+        ? `<a class="obs-popup-link" href="${esc(safePhoto)}" target="_blank" rel="noopener noreferrer">View photo</a>`
+        : "";
+      const popupHtml = `
+        <div class="obs-popup">
+          <div class="obs-popup-head">
+            <span class="obs-src-badge ${srcClass}">${esc(srcLabel)}</span>
+            <span class="obs-popup-cat">${esc(formatObstacleCategory(ob.category))}</span>
+          </div>
+          ${metaParts.length ? `<div class="obs-popup-meta">${esc(metaParts.join(" · "))}</div>` : ""}
+          ${cvExtra}
+          ${ob.description ? `<p class="obs-popup-desc">${esc(ob.description)}</p>` : ""}
+          ${photoHtml}
+        </div>
+      `;
+      L.circleMarker([lat, lon], {
+        radius: src === "osm" ? 5 : 6,
+        fillColor: fill,
+        color: "#ffffff",
+        weight: 1.5,
+        opacity: 1,
+        fillOpacity: 0.9
+      }).bindPopup(popupHtml).addTo(obstaclesLayerGroup);
+      count += 1;
+    });
+    if (obsToolbarCount) obsToolbarCount.textContent = String(count);
+  }
+
+  function loadObstaclesSummaryFallback() {
+    const applySummary = () => {
+      const summary = window.__OBSTACLES_SUMMARY;
+      if (!summary || !Array.isArray(summary.obstacles)) {
+        renderObstacleMarkers([]);
+        if (obsStatusNote) obsStatusNote.textContent = "No obstacles synced yet. Sync Traffy/CV SQLite or start local server for OSM barriers.";
+        return;
+      }
+      const b = map.getBounds();
+      const filtered = summary.obstacles.filter((ob) => {
+        if (!b.contains([ob.lat, ob.lon])) return false;
+        if (obsSourceFilter !== "all" && String(ob.source || "").toLowerCase() !== obsSourceFilter) return false;
+        if (obsCategoryFilter !== "all" && String(ob.category || "").toLowerCase() !== obsCategoryFilter) return false;
+        return true;
+      });
+      renderObstacleMarkers(filtered);
+      if (obsStatusNote) {
+        obsStatusNote.textContent = filtered.length > 0
+          ? `Showing ${filtered.length} cached sample obstacle(s) in view.`
+          : "No cached obstacles match filters in current view.";
+      }
+    };
+    if (obsSummaryLoaded || window.__OBSTACLES_SUMMARY) {
+      applySummary();
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = "data/obstacles_summary.js";
+    s.onload = () => {
+      obsSummaryLoaded = true;
+      applySummary();
+    };
+    s.onerror = () => {
+      obsSummaryLoaded = true;
+      applySummary();
+    };
+    document.head.appendChild(s);
+  }
+
+  async function refreshObstaclesInView() {
+    if (!toggleObstaclesLayer?.checked) return;
+    if (!liveApiReady) {
+      loadObstaclesSummaryFallback();
+      return;
+    }
+    if (obsFetchController) obsFetchController.abort();
+    obsFetchController = new AbortController();
+    const b = map.getBounds();
+    const bbox = `${b.getSouth().toFixed(5)},${b.getWest().toFixed(5)},${b.getNorth().toFixed(5)},${b.getEast().toFixed(5)}`;
+    const url = `/api/obstacles?bbox=${bbox}&source=${encodeURIComponent(obsSourceFilter)}&category=${encodeURIComponent(obsCategoryFilter)}&limit=500`;
+    try {
+      const resp = await fetch(url, { signal: obsFetchController.signal });
+      if (!resp.ok) throw new Error("obstacle fetch failed");
+      const data = await resp.json();
+      renderObstacleMarkers(data.obstacles || []);
+      if (obsStatusNote) {
+        const sc = data.source_counts || {};
+        obsStatusNote.textContent = data.data_available
+          ? `Showing ${data.count} obstacle(s) (Traffy: ${sc.traffy || 0}, CV: ${sc.cv || 0}, OSM: ${sc.osm || 0}).`
+          : "No Traffy/CV SQLite or OSM barrier files loaded yet — awaiting data sync.";
+      }
+    } catch (err) {
+      if (err.name === "AbortError") return;
+      loadObstaclesSummaryFallback();
+    }
+  }
+
+  function scheduleObstaclesRefresh() {
+    if (!toggleObstaclesLayer?.checked) return;
+    if (obsFetchTimer) clearTimeout(obsFetchTimer);
+    obsFetchTimer = setTimeout(refreshObstaclesInView, 220);
+  }
+
+  function setObstaclesEnabled(on) {
+    if (toggleObstaclesLayer) toggleObstaclesLayer.checked = on;
+    if (toggleObstaclesInPopover) toggleObstaclesInPopover.checked = on;
+    if (obsCategoryChips) obsCategoryChips.classList.toggle("is-hidden", !on);
+    if (on) {
+      map.addLayer(obstaclesLayerGroup);
+      refreshObstaclesInView();
+    } else {
+      map.removeLayer(obstaclesLayerGroup);
+      if (obsToolbarCount) obsToolbarCount.textContent = "0";
+    }
+    updateLegendVisibility();
+  }
+
+  toggleObstaclesLayer?.addEventListener("change", () => setObstaclesEnabled(toggleObstaclesLayer.checked));
+  toggleObstaclesInPopover?.addEventListener("change", () => setObstaclesEnabled(toggleObstaclesInPopover.checked));
+  obsSourceSelect?.addEventListener("change", () => {
+    obsSourceFilter = obsSourceSelect.value || "all";
+    scheduleObstaclesRefresh();
+  });
+  obsCategoryChips?.addEventListener("click", (e) => {
+    const chip = e.target.closest(".filter-chip[data-obs-cat]");
+    if (!chip) return;
+    obsCategoryFilter = chip.dataset.obsCat || "all";
+    obsCategoryChips.querySelectorAll(".filter-chip[data-obs-cat]").forEach((btn) => {
+      const active = btn === chip;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    scheduleObstaclesRefresh();
+  });
+  map.on("moveend", scheduleObstaclesRefresh);
+
+  // Dynamic Data, AI/CV & 180-Point Validation Section
+  function hydrateDataQualitySection(valMetrics, cvMetrics, traffySummary, obsMeta) {
+    const setCard = (badgeId, isLive, badgeText, metricId, metricText, descId, descText) => {
+      const b = document.getElementById(badgeId);
+      if (b) {
+        b.className = `dq-badge ${isLive ? "dq-badge-live" : "dq-badge-pending"} mono`;
+        b.textContent = badgeText;
+      }
+      const m = document.getElementById(metricId);
+      if (m) m.textContent = metricText;
+      const d = document.getElementById(descId);
+      if (d && descText) d.textContent = descText;
+    };
+
+    const fwKm = formatRoundedTen(EVAL_SUMMARY.total_footway_length_km || 2940);
+    setCard(
+      "dqOsmBadge",
+      true,
+      "Loaded",
+      "dqOsmMetric",
+      `~${fwKm.toLocaleString("en-US")} km`,
+      "dqOsmDesc",
+      `${Number(EVAL_SUMMARY.total_footway_segments || 0).toLocaleString("en-US")} footpaths, ${Number(EVAL_SUMMARY.total_crossings || 0).toLocaleString("en-US")} crossings, and ${Number(EVAL_SUMMARY.total_stair_segments || 0).toLocaleString("en-US")} stairways across 50 districts.`
+    );
+
+    const traffyCount = Number(traffySummary?.total_obstacles ?? obsMeta?.source_counts?.traffy ?? 0);
+    if (traffyCount > 0) {
+      const openTxt = traffySummary?.open_obstacles != null ? ` (${Number(traffySummary.open_obstacles).toLocaleString("en-US")} open)` : "";
+      setCard("dqTraffyBadge", true, "Loaded", "dqTraffyMetric", `${traffyCount.toLocaleString("en-US")} reports`, "dqTraffyDesc", `Real Traffy Fondue obstacle complaints synced${openTxt} and wired into obstacle-aware routing.`);
+    } else {
+      setCard("dqTraffyBadge", false, "Awaiting sync", "dqTraffyMetric", "Not synced yet", "dqTraffyDesc", "Sync `bangkok_traffy_obstacles.sqlite` + `traffy_summary.json` to display real citizen sidewalk complaints.");
+    }
+
+    const cvDetected = Number(cvMetrics?.total_detections ?? obsMeta?.source_counts?.cv ?? 0);
+    if (cvMetrics || cvDetected > 0) {
+      const metricStr = cvMetrics?.val_macro_f1 != null
+        ? `F1 ${(Number(cvMetrics.val_macro_f1) * 100).toFixed(1)}%`
+        : `${cvDetected.toLocaleString("en-US")} detections`;
+      setCard("dqCvBadge", true, "Loaded", "dqCvMetric", metricStr, "dqCvDesc", "Trained multi-task CV detections applied conservatively without overwriting explicit OSM tags.");
+    } else {
+      setCard("dqCvBadge", false, "Awaiting sync", "dqCvMetric", "Not synced yet", "dqCvDesc", "Sync `cv_training_metrics.json` and real CV detections to track width/curb-ramp/tactile coverage lift.");
+    }
+
+    const labeledN = Number(valMetrics?.n_labeled ?? valMetrics?.total_labeled ?? 0);
+    const totalN = Number(valMetrics?.n_total ?? 180);
+    if (valMetrics && valMetrics.status === "evaluated") {
+      const f1 = valMetrics?.footway_wheelchair_verification?.f1;
+      const metricStr = f1 != null ? `F1 ${(Number(f1) * 100).toFixed(1)}%` : `${labeledN} / ${totalN} labeled`;
+      setCard("dqValBadge", true, "Evaluated", "dqValMetric", metricStr, "dqValDesc", `Stratified Street View validation evaluated on ${labeledN} of ${totalN} sampled Bangkok segments.`);
+    } else {
+      setCard("dqValBadge", false, "Awaiting labels", "dqValMetric", `${labeledN} / ${totalN} labeled`, "dqValDesc", "Stratified 180-point Street View sample ready; metrics auto-populate once labeled.");
+    }
+
+    const bannerText = document.getElementById("heroDataBannerText");
+    if (bannerText) {
+      const activeParts = ["OSM 50-district baseline"];
+      if (traffyCount > 0) activeParts.push(`${traffyCount.toLocaleString("en-US")} Traffy complaints`);
+      if (cvMetrics || cvDetected > 0) activeParts.push("CV detections");
+      if (valMetrics && valMetrics.status === "evaluated") activeParts.push("180-pt audit evaluated");
+      bannerText.textContent = `Active data: ${activeParts.join(" · ")}.`;
+    }
+  }
+
+  hydrateDataQualitySection(SAFE_VALIDATION, SAFE_CV_METRICS, SAFE_TRAFFY_SUMMARY, SAFE_OBSTACLES_META);
 
   if (isLocalHost) {
     fetch("/api/health", { cache: "no-store" })
       .then((resp) => (resp.ok ? resp.json() : null))
       .then((data) => {
         if (data && data.status === "ok") {
+          liveApiReady = true;
           localRoutingBar?.classList.remove("is-hidden");
           if (tripsStatusNote) {
-            tripsStatusNote.textContent = "Showing 7 pre-computed Bangkok trips, or pick any custom start and end point on the map.";
+            tripsStatusNote.textContent = "Showing 7 pre-computed Bangkok trips, or use the Navigation Panel above for custom A→B routing.";
           }
+          if (navEngineNote) {
+            navEngineNote.textContent = `Live API ready · Modes: ${(data.modes || []).join(", ")}`;
+          }
+          fetch("/api/validation", { cache: "no-store" })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((v) => {
+              if (v && v.status === "ok") {
+                hydrateDataQualitySection(
+                  v.validation_metrics || SAFE_VALIDATION,
+                  v.cv_metrics || SAFE_CV_METRICS,
+                  v.traffy_summary || SAFE_TRAFFY_SUMMARY,
+                  { source_counts: { traffy: data.obstacles_count || 0, cv: 0 } }
+                );
+              }
+            })
+            .catch(() => {});
         }
       })
       .catch(() => {
@@ -1282,7 +1981,7 @@
   }
 
   btnPickRouteMode?.addEventListener("click", () => {
-    pickMode = true;
+    pickMode = "legacy";
     pickPoints = [];
     customRouteLayer.clearLayers();
     btnClearCustomRoute?.classList.remove("is-hidden");
@@ -1294,7 +1993,7 @@
   });
 
   btnClearCustomRoute?.addEventListener("click", () => {
-    pickMode = false;
+    pickMode = null;
     pickPoints = [];
     customRouteLayer.clearLayers();
     btnClearCustomRoute?.classList.add("is-hidden");
@@ -1305,6 +2004,29 @@
     if (!pickMode) return;
     const lat = Number(ev.latlng.lat.toFixed(6));
     const lon = Number(ev.latlng.lng.toFixed(6));
+
+    if (pickMode === "origin") {
+      navOrigin = { lat, lon, label: `${lat.toFixed(4)}, ${lon.toFixed(4)}` };
+      if (navOriginInput) navOriginInput.value = navOrigin.label;
+      pickMode = null;
+      drawNavEndpoints();
+      setNavFeedback(navDest ? "Origin set. Click Route to compute paths." : "Origin set. Now pick Destination (B).");
+      return;
+    }
+
+    if (pickMode === "dest") {
+      navDest = { lat, lon, label: `${lat.toFixed(4)}, ${lon.toFixed(4)}` };
+      if (navDestInput) navDestInput.value = navDest.label;
+      pickMode = null;
+      drawNavEndpoints();
+      if (navOrigin && liveApiReady) {
+        executeMultimodalRoute();
+      } else {
+        setNavFeedback("Destination set. Now pick Origin (A).");
+      }
+      return;
+    }
+
     pickPoints.push([lat, lon]);
     L.circleMarker([lat, lon], {
       radius: 7,
@@ -1321,33 +2043,28 @@
       return;
     }
 
-    pickMode = false;
+    pickMode = null;
     if (customRouteResult) customRouteResult.textContent = "Computing shortest walking and wheelchair routes...";
     const [o, d] = pickPoints;
     try {
-      const resp = await fetch(`/api/route?orig=${o[0]},${o[1]}&dest=${d[0]},${d[1]}`);
+      const resp = await fetch(`/api/route?orig=${o[0]},${o[1]}&dest=${d[0]},${d[1]}&mode=all&avoid_obstacles=${toggleAvoidObstacles?.checked ? "1" : "0"}`);
       const r = await resp.json();
       if (!resp.ok) throw new Error(r.error || "Routing error");
 
-      if (r.ambulatory && r.ambulatory.coords_segments) {
-        r.ambulatory.coords_segments.forEach((seg) => {
-          L.polyline(seg, { color: "#334155", weight: 3.5, dashArray: "7 5", opacity: 0.9 }).addTo(customRouteLayer);
-        });
-      }
-      if (r.wheelchair && r.wheelchair.coords_segments) {
-        r.wheelchair.coords_segments.forEach((seg) => {
-          L.polyline(seg, { color: "#ffffff", weight: 7, opacity: 0.95 }).addTo(customRouteLayer);
-          L.polyline(seg, { color: "#059669", weight: 4.5, opacity: 0.98 }).addTo(customRouteLayer);
-        });
-      }
+      navOrigin = { lat: o[0], lon: o[1], label: `${o[0].toFixed(4)}, ${o[1].toFixed(4)}` };
+      navDest = { lat: d[0], lon: d[1], label: `${d[0].toFixed(4)}, ${d[1].toFixed(4)}` };
+      plotMultimodalRoute(r);
       const ambText = r.reachable_ambulatory && r.ambulatory
         ? `${formatMeters(r.ambulatory.distance_m)} (${r.ambulatory.stairs_traversed || 0} stairs)`
         : "Unreachable";
       const wcText = r.reachable_wheelchair && r.wheelchair
         ? `${formatMeters(r.wheelchair.distance_m)} (step-free)`
         : "Blocked";
+      const bkText = r.reachable_bicycle && r.bicycle
+        ? `${formatMeters(r.bicycle.distance_m)}`
+        : "Unreachable";
       if (customRouteResult) {
-        customRouteResult.innerHTML = `<strong>Custom route:</strong> On foot <span class="mono">${esc(ambText)}</span> · In a wheelchair <span class="mono">${esc(wcText)}</span>`;
+        customRouteResult.innerHTML = `<strong>Custom route:</strong> On foot <span class="mono">${esc(ambText)}</span> · Wheelchair <span class="mono">${esc(wcText)}</span> · Bicycle <span class="mono">${esc(bkText)}</span>`;
       }
     } catch (err) {
       if (customRouteResult) {
