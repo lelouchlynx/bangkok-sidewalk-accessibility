@@ -8,11 +8,34 @@ districts and the Lumphini pilot area.
 
 from __future__ import annotations
 
-from typing import Any, Dict
+import json
+from pathlib import Path
+from typing import Any, Dict, Optional, Sequence
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+
+OPTIONAL_EXPERIMENT_SUMMARIES: Dict[str, tuple[str, ...]] = {
+    "traffy_summary": ("traffy_summary.json", "bangkok_traffy_summary.json"),
+    "cv_model_summary": ("cv_model_summary.json", "bangkok_cv_model_summary.json"),
+    "street_imagery_summary": ("street_imagery_summary.json", "bangkok_street_imagery_summary.json"),
+    "validation_accuracy_summary": ("bangkok_validation_metrics.json", "validation_metrics.json"),
+    "osm_tag_enrichment_summary": ("osm_tag_enrichment_summary.json", "bangkok_osm_tag_enrichment_summary.json"),
+}
+
+
+def _load_optional_experiment_json(experiments_dir: Path, candidates: Sequence[str]) -> Optional[Dict[str, Any]]:
+    for filename in candidates:
+        cand = experiments_dir / filename
+        if cand.exists() and cand.stat().st_size > 0:
+            try:
+                data = json.loads(cand.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
+            except Exception:
+                continue
+    return None
 
 
 def compute_gini_coefficient(values: np.ndarray | pd.Series) -> float:
@@ -112,6 +135,7 @@ def compute_citywide_evaluation_summary(
     gdf_scored_districts: gpd.GeoDataFrame,
     bangkok_layers: Dict[str, gpd.GeoDataFrame],
     network_stats: Dict[str, Any],
+    experiments_dir: Optional[Path | str] = Path("experiments"),
 ) -> Dict[str, Any]:
     """Compile comprehensive Bangkok-wide evaluation metrics across all 50 districts."""
     fw = bangkok_layers.get("footways", gpd.GeoDataFrame())
@@ -172,7 +196,7 @@ def compute_citywide_evaluation_summary(
         w_vals = pd.to_numeric(fw.get("width_m"), errors="coerce")
         narrow_barriers_cnt = int((w_vals < 1.50).sum())
 
-    return {
+    summary: Dict[str, Any] = {
         "districts_evaluated": len(gdf_scored_districts),
         "total_bangkok_area_km2": round(float(gdf_scored_districts["area_km2"].sum()), 2),
         "total_footway_segments": len(fw),
@@ -204,3 +228,13 @@ def compute_citywide_evaluation_summary(
         "bottom_5_districts": bottom_5,
         "top_5_bicycle_districts": top_5_bike,
     }
+
+    if experiments_dir is not None:
+        exp_path = Path(experiments_dir)
+        if exp_path.exists():
+            for summary_key, cand_files in OPTIONAL_EXPERIMENT_SUMMARIES.items():
+                loaded = _load_optional_experiment_json(exp_path, cand_files)
+                if loaded is not None:
+                    summary[summary_key] = loaded
+
+    return summary

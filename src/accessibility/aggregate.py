@@ -145,6 +145,57 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
         art_sw_no = int((art_d["sidewalk_exists"] == "no").sum()) if not art_d.empty and "sidewalk_exists" in art_d.columns else 0
         art_sw_unk = int((art_d["sidewalk_exists"] == "unknown").sum()) if not art_d.empty and "sidewalk_exists" in art_d.columns else 0
 
+        # Optional real Traffy / CV / ML enrichment metrics (default strictly to 0 when absent)
+        if not fw_d.empty and "traffy_obstacle_count" in fw_d.columns:
+            traffy_obs_cnt = int(pd.to_numeric(fw_d["traffy_obstacle_count"], errors="coerce").fillna(0).sum())
+        else:
+            traffy_obs_cnt = 0
+        if not fw_d.empty and "traffy_open_count" in fw_d.columns:
+            traffy_open_cnt = int(pd.to_numeric(fw_d["traffy_open_count"], errors="coerce").fillna(0).sum())
+        else:
+            traffy_open_cnt = 0
+
+        if not fw_d.empty:
+            if "cv_verified" in fw_d.columns:
+                cv_verified_cnt = int(fw_d["cv_verified"].fillna(False).astype(bool).sum())
+            elif "wheelchair_evidence_source" in fw_d.columns:
+                cv_verified_cnt = int((fw_d["wheelchair_evidence_source"] == "cv_detection").sum())
+            else:
+                cv_verified_cnt = 0
+
+            cv_width_cnt = (
+                int((fw_d["width_status"] == "cv_measured").sum())
+                if "width_status" in fw_d.columns
+                else 0
+            )
+            if "cv_curb_ramp" in fw_d.columns:
+                cv_ramp_cnt = int(fw_d["cv_curb_ramp"].fillna(False).astype(bool).sum())
+            elif "cv_curb_ramp_detected" in fw_d.columns:
+                cv_ramp_cnt = int(fw_d["cv_curb_ramp_detected"].fillna(False).astype(bool).sum())
+            else:
+                cv_ramp_cnt = 0
+
+            cv_tactile_cnt = (
+                int(fw_d["cv_tactile_detected"].fillna(False).astype(bool).sum())
+                if "cv_tactile_detected" in fw_d.columns
+                else 0
+            )
+
+            ml_cols_present = [
+                c for c in ("ml_enrichment_confidence", "ml_predicted_width_m", "ml_curb_ramp_prob", "ml_tactile_paving_prob")
+                if c in fw_d.columns
+            ]
+            if ml_cols_present:
+                ml_enriched_cnt = int(fw_d[ml_cols_present].notna().any(axis=1).sum())
+            else:
+                ml_enriched_cnt = 0
+        else:
+            cv_verified_cnt = 0
+            cv_width_cnt = 0
+            cv_ramp_cnt = 0
+            cv_tactile_cnt = 0
+            ml_enriched_cnt = 0
+
         rows.append({
             "osm_id": d_row["osm_id"],
             "district_code": d_row.get("district_code", f"BKK-{d_row['osm_id']}"),
@@ -189,6 +240,13 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
             "arterial_sidewalk_yes": art_sw_yes,
             "arterial_sidewalk_no": art_sw_no,
             "arterial_sidewalk_unknown": art_sw_unk,
+            "traffy_obstacle_count": traffy_obs_cnt,
+            "traffy_open_count": traffy_open_cnt,
+            "cv_verified_segments": cv_verified_cnt,
+            "cv_width_measured_segments": cv_width_cnt,
+            "cv_curb_ramp_detections": cv_ramp_cnt,
+            "cv_tactile_detections": cv_tactile_cnt,
+            "ml_enriched_segments": ml_enriched_cnt,
             "geometry": d_row.geometry,
         })
 

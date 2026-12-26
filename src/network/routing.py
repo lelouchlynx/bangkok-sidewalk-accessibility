@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from pyproj import Transformer
 
-from src.network.build_graph import BANGKOK_UTM_CRS, build_wheelchair_subgraph
+from src.network.build_graph import BANGKOK_UTM_CRS, build_bicycle_subgraph, build_wheelchair_subgraph
 
 _THREAD_LOCAL = threading.local()
 
@@ -114,9 +114,10 @@ def find_nearest_node(
 
 
 def _extract_path_summary(G: nx.Graph, node_path: List[Any]) -> Dict[str, Any]:
-    """Aggregate distance, stair count, evidence classes, and coordinates along a node sequence."""
+    """Aggregate distance, stair count, evidence classes, obstacles, and coordinates along a node sequence."""
     total_m = 0.0
     stairs_count = 0
+    obs_exposure_count = 0
     evidence_m: Dict[str, float] = {
         "verified_wheelchair": 0.0,
         "bicycle_shared_evidence": 0.0,
@@ -130,8 +131,10 @@ def _extract_path_summary(G: nx.Graph, node_path: List[Any]) -> Dict[str, Any]:
         edata = G[u][v]
         seg_m = float(edata.get("length_m", 0.0))
         total_m += seg_m
-        if edata.get("network_type") == "stairs":
+        if edata.get("network_type") == "stairs" or edata.get("is_stair"):
             stairs_count += 1
+        if float(edata.get("obstacle_severity", 0.0) or 0.0) > 0:
+            obs_exposure_count += 1
         ev = str(edata.get("accessibility_evidence_class", "walkable_unverified"))
         evidence_m[ev] = evidence_m.get(ev, 0.0) + seg_m
         if "coords_latlon" in edata:
@@ -144,6 +147,7 @@ def _extract_path_summary(G: nx.Graph, node_path: List[Any]) -> Dict[str, Any]:
         "verified_wheelchair_m": round(evidence_m.get("verified_wheelchair", 0.0), 2),
         "bicycle_shared_m": round(evidence_m.get("bicycle_shared_evidence", 0.0), 2),
         "walkable_unverified_m": round(evidence_m.get("walkable_unverified", 0.0), 2),
+        "obstacle_exposure_count": obs_exposure_count,
         "coords_segments": coords_segments,
     }
 
@@ -174,34 +178,55 @@ def _find_best_connected_pair(
     return best_pair
 
 
+def _resolve_weight_attr(graph: nx.Graph, base_attr: str, avoid_obstacles: bool) -> str:
+    if avoid_obstacles:
+        obs_attr = f"{base_attr}_avoid_obs"
+        for _, _, d in graph.edges(data=True):
+            if obs_attr in d and d[obs_attr] is not None:
+                return obs_attr
+            break
+    return base_attr
+
+
 def compute_accessible_route(
     G: nx.Graph,
     origin_latlon: Tuple[float, float],
     dest_latlon: Tuple[float, float],
     G_wc: Optional[nx.Graph] = None,
     max_wc_fallback_extra_snap_m: float = 20.0,
+    avoid_obstacles: bool = False,
+    include_bicycle: bool = False,
+    G_bike: Optional[nx.Graph] = None,
 ) -> Dict[str, Any]:
     """
     Compute and compare the shortest ambulatory route and the barrier-free
-    wheelchair route between origin_latlon and dest_latlon.
+    wheelchair route (and optionally bicycle route) between origin_latlon and
+    dest_latlon. When avoid_obstacles=True, uses obstacle-penalized edge weights.
     """
     if G.number_of_edges() == 0:
-        return {"reachable_ambulatory": False, "reachable_wheelchair": False}
+        res_empty: Dict[str, Any] = {"reachable_ambulatory": False, "reachable_wheelchair": False}
+        if include_bicycle:
+            res_empty["reachable_bicycle"] = False
+            res_empty["bicycle"] = None
+        return res_empty
 
     if G_wc is None:
         G_wc = build_wheelchair_subgraph(G)
 
+    amb_weight = _resolve_weight_attr(G, "weight_ambulatory", avoid_obstacles)
+    wc_weight = _resolve_weight_attr(G_wc, "weight_wheelchair", avoid_obstacles) if G_wc.number_of_edges() > 0 else "weight_wheelchair"
+
     u_amb, v_amb, u_dist, v_dist = _find_best_connected_pair(G, origin_latlon, dest_latlon)
     amb_result: Optional[Dict[str, Any]] = None
     if u_amb is not None and v_amb is not None and nx.has_path(G, u_amb, v_amb):
-        amb_path = nx.shortest_path(G, u_amb, v_amb, weight="weight_ambulatory")
+        amb_path = nx.shortest_path(G, u_amb, v_amb, weight=amb_weight)
         amb_result = _extract_path_summary(G, amb_path)
 
     wc_result: Optional[Dict[str, Any]] = None
     if G_wc.number_of_edges() > 0:
         # First check if the exact same nodes u_amb and v_amb are connected in G_wc
         if u_amb in G_wc and v_amb in G_wc and nx.has_path(G_wc, u_amb, v_amb):
-            wc_path = nx.shortest_path(G_wc, u_amb, v_amb, weight="weight_wheelchair")
+            wc_path = nx.shortest_path(G_wc, u_amb, v_amb, weight=wc_weight)
             wc_result = _extract_path_summary(G_wc, wc_path)
         else:
             u_wc, v_wc, wc_u_dist, wc_v_dist = _find_best_connected_pair(G_wc, origin_latlon, dest_latlon)
@@ -211,7 +236,7 @@ def compute_accessible_route(
                 and max(wc_u_dist - u_dist, wc_v_dist - v_dist) <= max_wc_fallback_extra_snap_m
                 and nx.has_path(G_wc, u_wc, v_wc)
             ):
-                wc_path = nx.shortest_path(G_wc, u_wc, v_wc, weight="weight_wheelchair")
+                wc_path = nx.shortest_path(G_wc, u_wc, v_wc, weight=wc_weight)
                 wc_result = _extract_path_summary(G_wc, wc_path)
 
     amb_m = amb_result["distance_m"] if amb_result else None
@@ -224,7 +249,7 @@ def compute_accessible_route(
         detour_ratio = None
         detour_extra_m = None
 
-    return {
+    result: Dict[str, Any] = {
         "origin_latlon": origin_latlon,
         "dest_latlon": dest_latlon,
         "snap_distance_origin_m": u_dist,
@@ -238,6 +263,30 @@ def compute_accessible_route(
         "stairs_avoided": (amb_result["stairs_traversed"] if amb_result else 0)
         - (wc_result["stairs_traversed"] if wc_result else 0),
     }
+
+    if include_bicycle:
+        if G_bike is None:
+            G_bike = build_bicycle_subgraph(G)
+        bike_result: Optional[Dict[str, Any]] = None
+        if G_bike.number_of_edges() > 0:
+            bike_weight = _resolve_weight_attr(G_bike, "weight_bicycle", avoid_obstacles)
+            if u_amb in G_bike and v_amb in G_bike and nx.has_path(G_bike, u_amb, v_amb):
+                bike_path = nx.shortest_path(G_bike, u_amb, v_amb, weight=bike_weight)
+                bike_result = _extract_path_summary(G_bike, bike_path)
+            else:
+                u_bk, v_bk, bk_u_dist, bk_v_dist = _find_best_connected_pair(G_bike, origin_latlon, dest_latlon)
+                if (
+                    u_bk is not None
+                    and v_bk is not None
+                    and max(bk_u_dist - u_dist, bk_v_dist - v_dist) <= max_wc_fallback_extra_snap_m
+                    and nx.has_path(G_bike, u_bk, v_bk)
+                ):
+                    bike_path = nx.shortest_path(G_bike, u_bk, v_bk, weight=bike_weight)
+                    bike_result = _extract_path_summary(G_bike, bike_path)
+        result["reachable_bicycle"] = bike_result is not None
+        result["bicycle"] = bike_result
+
+    return result
 
 
 def evaluate_od_routing_suite(

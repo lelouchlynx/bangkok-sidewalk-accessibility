@@ -88,7 +88,62 @@ def analyze_bangkok_data_gaps_and_errors(
         ),
     }
 
-    # 4. Districts with Highest Data Uncertainty (Lowest Data Confidence Score)
+    # 4. Post-Fusion Coverage Audit (CV-measured + ML-imputed kept strictly separate from raw OSM missingness)
+    if not fw.empty:
+        raw_osm_width_measured = int((fw["width_status"] == "measured").sum()) if "width_status" in fw.columns else 0
+        cv_width_measured = int((fw["width_status"] == "cv_measured").sum()) if "width_status" in fw.columns else 0
+        ml_width_count = (
+            int(pd.to_numeric(fw["ml_predicted_width_m"], errors="coerce").notna().sum())
+            if "ml_predicted_width_m" in fw.columns
+            else 0
+        )
+        ml_curb_count = (
+            int(pd.to_numeric(fw["ml_curb_ramp_prob"], errors="coerce").notna().sum())
+            if "ml_curb_ramp_prob" in fw.columns
+            else 0
+        )
+        ml_tactile_count = (
+            int(pd.to_numeric(fw["ml_tactile_paving_prob"], errors="coerce").notna().sum())
+            if "ml_tactile_paving_prob" in fw.columns
+            else 0
+        )
+        cv_verified_count = (
+            int(fw["cv_verified"].fillna(False).astype(bool).sum())
+            if "cv_verified" in fw.columns
+            else int((fw.get("wheelchair_evidence_source", pd.Series("", index=fw.index)) == "cv_detection").sum())
+        )
+        traffy_tagged_count = (
+            int((pd.to_numeric(fw["traffy_obstacle_count"], errors="coerce").fillna(0) > 0).sum())
+            if "traffy_obstacle_count" in fw.columns
+            else 0
+        )
+    else:
+        raw_osm_width_measured = cv_width_measured = 0
+        ml_width_count = ml_curb_count = ml_tactile_count = 0
+        cv_verified_count = traffy_tagged_count = 0
+
+    total_observed_width = raw_osm_width_measured + cv_width_measured
+    post_fusion_coverage = {
+        "raw_osm_width_measured_count": raw_osm_width_measured,
+        "raw_osm_width_measured_pct": round(raw_osm_width_measured / fw_total * 100.0, 2) if not fw.empty else 0.0,
+        "cv_width_measured_count": cv_width_measured,
+        "cv_width_measured_pct": round(cv_width_measured / fw_total * 100.0, 2) if not fw.empty else 0.0,
+        "total_observed_width_count": total_observed_width,
+        "total_observed_width_pct": round(total_observed_width / fw_total * 100.0, 2) if not fw.empty else 0.0,
+        "ml_predicted_width_count": ml_width_count,
+        "ml_predicted_width_pct": round(ml_width_count / fw_total * 100.0, 2) if not fw.empty else 0.0,
+        "ml_curb_ramp_prob_count": ml_curb_count,
+        "ml_tactile_paving_prob_count": ml_tactile_count,
+        "cv_verified_footways_count": cv_verified_count,
+        "traffy_tagged_footways_count": traffy_tagged_count,
+        "audit_note": (
+            "Raw OSM missingness percentages remain untouched in attribute_missingness_pct. "
+            "CV-measured widths are recorded as width_status='cv_measured', and ML-imputed "
+            "estimates are tracked strictly in separate ml_* columns (never faking width_status='measured')."
+        ),
+    }
+
+    # 5. Districts with Highest Data Uncertainty (Lowest Data Confidence Score)
     low_confidence_districts = (
         gdf_scored_districts.nsmallest(10, "data_confidence_score")[
             [
@@ -106,6 +161,7 @@ def analyze_bangkok_data_gaps_and_errors(
 
     return {
         "attribute_missingness_pct": missingness,
+        "post_fusion_coverage": post_fusion_coverage,
         "bicycle_vs_wheelchair_divergence": divergence_audit,
         "topological_and_vertical_layer_risks": topological_risks,
         "lowest_confidence_districts": low_confidence_districts,

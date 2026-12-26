@@ -194,6 +194,9 @@ def apply_rules_to_footways(gdf_footways: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         reason = str(out.at[idx, "tier_reason"])
         if tier == "verified_accessible" and existing_src in ("ground_truth_audit", "cv_detection", "node_curb_propagation"):
             continue
+        if reason == "width_below_1_50m_regulation" and "width_status" in out.columns and str(out.at[idx, "width_status"]) == "cv_measured":
+            out.at[idx, "wheelchair_evidence_source"] = "cv_detection"
+            continue
         if reason == "inferred_paved_flush_or_ramped_corridor":
             has_prop = bool(out.at[idx, "has_curb_ramp"]) if "has_curb_ramp" in out.columns else False
             out.at[idx, "wheelchair_evidence_source"] = "node_curb_propagation" if has_prop else "osm_explicit"
