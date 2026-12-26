@@ -1149,17 +1149,40 @@ def query_obstacles_sqlite(
         clauses.append("LOWER(source) = ?")
         params.append(src_norm)
 
-    sql = (
+    select_cols = (
         "SELECT id, source, category, district_name_en, state, timestamp, "
-        "description, photo_url, lat, lon, severity, is_open "
-        f"FROM obstacles WHERE {' AND '.join(clauses)} "
-        "ORDER BY is_open DESC, severity DESC LIMIT ?"
+        "description, photo_url, lat, lon, severity, is_open FROM obstacles WHERE "
     )
-    params.append(lim)
+    order_tail = " ORDER BY is_open DESC, severity DESC LIMIT ?"
+    base_where = " AND ".join(clauses)
 
     conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
     try:
-        rows = conn.execute(sql, params).fetchall()
+        if (not src_norm or src_norm == "all") and lim >= 10:
+            rows: List[Tuple[Any, ...]] = []
+            seen_ids: set[str] = set()
+            quotas = (("traffy", 0.55), ("osm", 0.25), ("cv", 0.20))
+            for q_src, frac in quotas:
+                q_lim = max(1, int(round(lim * frac)))
+                q_sql = f"{select_cols}{base_where} AND LOWER(source) = ?{order_tail}"
+                for row in conn.execute(q_sql, [*params, q_src, q_lim]).fetchall():
+                    oid = str(row[0])
+                    if oid not in seen_ids:
+                        seen_ids.add(oid)
+                        rows.append(row)
+            if len(rows) < lim:
+                fill_sql = f"{select_cols}{base_where}{order_tail}"
+                for row in conn.execute(fill_sql, [*params, lim + len(rows)]).fetchall():
+                    oid = str(row[0])
+                    if oid not in seen_ids:
+                        seen_ids.add(oid)
+                        rows.append(row)
+                        if len(rows) >= lim:
+                            break
+            rows = rows[:lim]
+        else:
+            sql = f"{select_cols}{base_where}{order_tail}"
+            rows = conn.execute(sql, [*params, lim]).fetchall()
     except sqlite3.Error as exc:
         logger.warning("SQLite obstacle query failed on %s: %s", p, exc)
         return []

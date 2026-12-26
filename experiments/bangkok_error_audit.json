@@ -1,109 +1,119 @@
 {
   "attribute_missingness_pct": {
-    "footway_width_unknown_pct": 97.77,
-    "footway_surface_unknown_pct": 67.01,
-    "footway_wheelchair_unknown_pct": 99.7,
-    "crossing_kerb_unknown_pct": 99.85,
-    "crossing_signals_unknown_pct": 76.13,
-    "crossing_tactile_unknown_pct": 99.2,
+    "footway_width_unknown_pct": 97.96,
+    "footway_surface_unknown_pct": 68.54,
+    "footway_wheelchair_unknown_pct": 99.76,
+    "crossing_kerb_unknown_pct": 99.82,
+    "crossing_signals_unknown_pct": 95.48,
+    "crossing_tactile_unknown_pct": 99.59,
     "stairs_ramp_unknown_pct": 89.31,
-    "stairs_handrail_unknown_pct": 79.47,
-    "road_sidewalk_unknown_pct": 33.28,
-    "arterial_road_sidewalk_unknown_pct": 37.25
+    "stairs_handrail_unknown_pct": 78.88,
+    "road_sidewalk_unknown_pct": 90.8,
+    "arterial_road_sidewalk_unknown_pct": 50.02
+  },
+  "post_fusion_coverage": {
+    "footway_width_osm_measured_pct": 2.05,
+    "footway_width_cv_measured_pct": 6.11,
+    "footway_width_ml_imputed_pct": 100.0,
+    "footway_curb_ramp_cv_or_osm_pct": 3.35,
+    "footway_tactile_cv_or_osm_pct": 0.74,
+    "footway_traffy_matched_pct": 35.46,
+    "raw_osm_note": "Raw OSM missingness is preserved transparently; CV measurements use width_status='cv_measured' and LightGBM imputations stay in separate ml_* columns."
   },
   "bicycle_vs_wheelchair_divergence": {
-    "verified_wheelchair_footways": 306,
-    "bicycle_shared_unverified_footways": 1674,
+    "verified_wheelchair_footways": 519,
+    "bicycle_shared_unverified_footways": 1768,
     "stairs_with_bicycle_ramp_but_not_wheelchair": 17,
-    "sub_1_50m_barriers_detected": 94,
-    "local_curb_ramp_long_unsplit_ways_excluded": 16,
-    "scientific_guardrail": "Bicycle lanes (highway=cycleway, bicycle=yes) and bicycle stair channels (ramp:bicycle=yes) are isolated into a separate bicycle_mobility_score and excluded from wheelchair_accessibility_score and dedicated G_wheelchair cycleway routing. Bare zebra crossings no longer certify whole ways."
+    "sub_1_50m_barriers_detected": 543,
+    "local_curb_ramp_long_unsplit_ways_excluded": 4,
+    "scientific_guardrail": "Bicycle lanes and stair bike channels are isolated into bicycle_mobility_score and excluded from wheelchair scoring/routing. Bare zebra crossings never certify footways.",
+    "local_cv_long_unsplit_ways_excluded": 245
   },
   "topological_and_vertical_layer_risks": {
-    "elevated_or_underground_footway_segments": 3584,
-    "bridge_or_skywalk_segments": 3602,
-    "explanation": "Elevated skywalks (layer=1/2) connect via highway=steps or elevators. Without explicit elevator nodes mapped in OSM, skywalk segments linked only by stairs become disconnected islands in strict wheelchair subgraphs."
+    "elevated_or_underground_footway_segments": 3696,
+    "bridge_or_skywalk_segments": 3179,
+    "elevator_nodes_linked": 77
   },
   "lowest_confidence_districts": [
     {
       "district_name_en": "Phra Khanong",
       "name": "เขตพระโขนง",
-      "footway_segments": 55,
-      "road_sidewalk_unknown_ratio": 0.849,
-      "data_confidence_score": 20.01,
-      "accessibility_score": 57.21
+      "footway_segments": 54,
+      "road_sidewalk_unknown_ratio": 0.983,
+      "data_confidence_score": 19.72,
+      "accessibility_score": 44.24
     },
     {
-      "district_name_en": "Bang Na",
-      "name": "เขตบางนา",
-      "footway_segments": 154,
-      "road_sidewalk_unknown_ratio": 0.787,
-      "data_confidence_score": 27.53,
-      "accessibility_score": 45.3
+      "district_name_en": "Lat Phrao",
+      "name": "เขตลาดพร้าว",
+      "footway_segments": 83,
+      "road_sidewalk_unknown_ratio": 0.943,
+      "data_confidence_score": 21.12,
+      "accessibility_score": 34.0
     },
     {
       "district_name_en": "Nong Chok",
       "name": "เขตหนองจอก",
-      "footway_segments": 296,
-      "road_sidewalk_unknown_ratio": 0.836,
-      "data_confidence_score": 28.16,
-      "accessibility_score": 33.15
+      "footway_segments": 325,
+      "road_sidewalk_unknown_ratio": 0.991,
+      "data_confidence_score": 23.89,
+      "accessibility_score": 45.17
     },
     {
       "district_name_en": "Khlong Sam Wa",
       "name": "เขตคลองสามวา",
-      "footway_segments": 161,
-      "road_sidewalk_unknown_ratio": 0.748,
-      "data_confidence_score": 28.73,
-      "accessibility_score": 40.78
+      "footway_segments": 189,
+      "road_sidewalk_unknown_ratio": 0.98,
+      "data_confidence_score": 24.4,
+      "accessibility_score": 41.49
+    },
+    {
+      "district_name_en": "Bang Na",
+      "name": "เขตบางนา",
+      "footway_segments": 159,
+      "road_sidewalk_unknown_ratio": 0.973,
+      "data_confidence_score": 26.17,
+      "accessibility_score": 37.27
     },
     {
       "district_name_en": "Rat Burana",
       "name": "เขตราษฎร์บูรณะ",
-      "footway_segments": 124,
-      "road_sidewalk_unknown_ratio": 0.75,
-      "data_confidence_score": 29.73,
-      "accessibility_score": 46.07
+      "footway_segments": 127,
+      "road_sidewalk_unknown_ratio": 0.965,
+      "data_confidence_score": 26.25,
+      "accessibility_score": 50.95
     },
     {
       "district_name_en": "Sai Mai",
       "name": "เขตสายไหม",
-      "footway_segments": 160,
-      "road_sidewalk_unknown_ratio": 0.479,
-      "data_confidence_score": 33.06,
-      "accessibility_score": 41.39
+      "footway_segments": 190,
+      "road_sidewalk_unknown_ratio": 0.964,
+      "data_confidence_score": 27.57,
+      "accessibility_score": 57.44
     },
     {
-      "district_name_en": "Don Mueang",
-      "name": "เขตดอนเมือง",
-      "footway_segments": 267,
-      "road_sidewalk_unknown_ratio": 0.709,
-      "data_confidence_score": 33.72,
-      "accessibility_score": 46.13
-    },
-    {
-      "district_name_en": "Chom Thong",
-      "name": "เขตจอมทอง",
-      "footway_segments": 185,
-      "road_sidewalk_unknown_ratio": 0.667,
-      "data_confidence_score": 34.43,
-      "accessibility_score": 46.24
+      "district_name_en": "Wang Thonglang",
+      "name": "เขตวังทองหลาง",
+      "footway_segments": 118,
+      "road_sidewalk_unknown_ratio": 0.956,
+      "data_confidence_score": 28.56,
+      "accessibility_score": 41.51
     },
     {
       "district_name_en": "Min Buri",
       "name": "เขตมีนบุรี",
-      "footway_segments": 168,
-      "road_sidewalk_unknown_ratio": 0.507,
-      "data_confidence_score": 35.03,
-      "accessibility_score": 43.06
+      "footway_segments": 209,
+      "road_sidewalk_unknown_ratio": 0.961,
+      "data_confidence_score": 30.0,
+      "accessibility_score": 52.04
     },
     {
-      "district_name_en": "Khan Na Yao",
-      "name": "เขตคันนายาว",
-      "footway_segments": 293,
-      "road_sidewalk_unknown_ratio": 0.655,
-      "data_confidence_score": 35.84,
-      "accessibility_score": 47.93
+      "district_name_en": "Chom Thong",
+      "name": "เขตจอมทอง",
+      "footway_segments": 205,
+      "road_sidewalk_unknown_ratio": 0.959,
+      "data_confidence_score": 30.92,
+      "accessibility_score": 52.73
     }
   ]
 }

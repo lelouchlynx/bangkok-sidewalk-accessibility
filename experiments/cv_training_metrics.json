@@ -1,0 +1,231 @@
+{
+  "model_name": "bangkok_sidewalk_multitask_v1",
+  "backbone": "mobilenetv3_large_100",
+  "img_size": 224,
+  "classes": [
+    "sidewalk_present",
+    "curb_ramp",
+    "tactile_paving",
+    "vendor_obs",
+    "parked_obs",
+    "damaged_surface",
+    "utility_obs",
+    "clear_passable"
+  ],
+  "thresholds": [
+    0.375,
+    0.375,
+    0.375,
+    0.525,
+    0.4,
+    0.45,
+    0.475,
+    0.775
+  ],
+  "split_strategy": "spatial_tile_grouped_0.01deg_no_leakage",
+  "dataset_size": 3951,
+  "total_detections": 3951,
+  "train_size": 2842,
+  "val_size": 589,
+  "test_size": 520,
+  "districts_covered": 50,
+  "sources": {
+    "traffy_before": 2912,
+    "traffy_after": 897,
+    "kartaview": 115,
+    "panoramax": 27
+  },
+  "label_provenance": "Real Bangkok Traffy Fondue citizen reports + resolved after-photos + Mask2Former-Mapillary-Vistas + SigLIP zero-shot ensemble",
+  "val_macro_f1": 0.5516,
+  "val_macro_f1_default_05": 0.5291,
+  "test_macro_f1": 0.4626,
+  "test_macro_auc": 0.8473,
+  "test_width_mae_m": 0.6614,
+  "per_class_test_metrics": {
+    "sidewalk_present": {
+      "support_pos": 291,
+      "support_total": 520,
+      "threshold": 0.375,
+      "precision": 0.7944,
+      "recall": 0.8763,
+      "f1": 0.8333,
+      "roc_auc": 0.9001
+    },
+    "curb_ramp": {
+      "support_pos": 102,
+      "support_total": 520,
+      "threshold": 0.375,
+      "precision": 0.3256,
+      "recall": 0.8235,
+      "f1": 0.4667,
+      "roc_auc": 0.773
+    },
+    "tactile_paving": {
+      "support_pos": 7,
+      "support_total": 520,
+      "threshold": 0.375,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "roc_auc": 0.9223
+    },
+    "vendor_obs": {
+      "support_pos": 56,
+      "support_total": 520,
+      "threshold": 0.525,
+      "precision": 0.383,
+      "recall": 0.6429,
+      "f1": 0.48,
+      "roc_auc": 0.8636
+    },
+    "parked_obs": {
+      "support_pos": 141,
+      "support_total": 520,
+      "threshold": 0.4,
+      "precision": 0.5144,
+      "recall": 0.8865,
+      "f1": 0.651,
+      "roc_auc": 0.8816
+    },
+    "damaged_surface": {
+      "support_pos": 108,
+      "support_total": 520,
+      "threshold": 0.45,
+      "precision": 0.4903,
+      "recall": 0.7037,
+      "f1": 0.5779,
+      "roc_auc": 0.8217
+    },
+    "utility_obs": {
+      "support_pos": 181,
+      "support_total": 520,
+      "threshold": 0.475,
+      "precision": 0.5751,
+      "recall": 0.8674,
+      "f1": 0.6916,
+      "roc_auc": 0.844
+    },
+    "clear_passable": {
+      "support_pos": 12,
+      "support_total": 520,
+      "threshold": 0.775,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "roc_auc": 0.7723
+    }
+  },
+  "training_history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.9446,
+      "val_macro_f1": 0.4569,
+      "val_macro_auc": 0.7667,
+      "val_width_mae_m": 0.6599
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.6929,
+      "val_macro_f1": 0.5102,
+      "val_macro_auc": 0.8099,
+      "val_width_mae_m": 0.6125
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.554,
+      "val_macro_f1": 0.5171,
+      "val_macro_auc": 0.8133,
+      "val_width_mae_m": 0.6722
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.4407,
+      "val_macro_f1": 0.5291,
+      "val_macro_auc": 0.8181,
+      "val_width_mae_m": 0.6339
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.3463,
+      "val_macro_f1": 0.5234,
+      "val_macro_auc": 0.8167,
+      "val_width_mae_m": 0.5777
+    },
+    {
+      "epoch": 6,
+      "train_loss": 0.2626,
+      "val_macro_f1": 0.5103,
+      "val_macro_auc": 0.8101,
+      "val_width_mae_m": 0.5907
+    },
+    {
+      "epoch": 7,
+      "train_loss": 0.194,
+      "val_macro_f1": 0.5119,
+      "val_macro_auc": 0.8097,
+      "val_width_mae_m": 0.5958
+    },
+    {
+      "epoch": 8,
+      "train_loss": 0.1515,
+      "val_macro_f1": 0.4844,
+      "val_macro_auc": 0.8092,
+      "val_width_mae_m": 0.613
+    },
+    {
+      "epoch": 9,
+      "train_loss": 0.1243,
+      "val_macro_f1": 0.4757,
+      "val_macro_auc": 0.8078,
+      "val_width_mae_m": 0.5869
+    },
+    {
+      "epoch": 10,
+      "train_loss": 0.1076,
+      "val_macro_f1": 0.5136,
+      "val_macro_auc": 0.8041,
+      "val_width_mae_m": 0.5852
+    },
+    {
+      "epoch": 11,
+      "train_loss": 0.0899,
+      "val_macro_f1": 0.489,
+      "val_macro_auc": 0.8035,
+      "val_width_mae_m": 0.5898
+    },
+    {
+      "epoch": 12,
+      "train_loss": 0.0841,
+      "val_macro_f1": 0.4845,
+      "val_macro_auc": 0.8028,
+      "val_width_mae_m": 0.587
+    },
+    {
+      "epoch": 13,
+      "train_loss": 0.0767,
+      "val_macro_f1": 0.4803,
+      "val_macro_auc": 0.8017,
+      "val_width_mae_m": 0.5894
+    },
+    {
+      "epoch": 14,
+      "train_loss": 0.0767,
+      "val_macro_f1": 0.4655,
+      "val_macro_auc": 0.8012,
+      "val_width_mae_m": 0.5854
+    }
+  ],
+  "onnx_exported": true,
+  "mapillary_token_available": true,
+  "mapillary_map_features_count": 89856,
+  "mapillary_map_features_breakdown": {
+    "object--support--utility-pole": 83169,
+    "object--trash-can": 3517,
+    "marking--discrete--crosswalk-zebra": 2231,
+    "object--bench": 899,
+    "construction--flat--crosswalk-plain": 40
+  },
+  "mapillary_images_discovered_ids": 3452,
+  "mapillary_images_downloaded": 0,
+  "mapillary_image_api_note": "tiles.mapillary.com succeeded with MLY| client token (89,856 3D map features + 3,452 image IDs across 50 districts); graph.mapillary.com returned MLYApiException (object/permission scope) for image thumbnails, so CV imagery uses 3,951 real Bangkok photos from Traffy Fondue + KartaView CDN + Panoramax."
+}

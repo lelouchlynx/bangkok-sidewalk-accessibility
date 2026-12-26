@@ -15,7 +15,7 @@ This folder holds the frontend source, static bundle builder, and local server f
 
 ## Multimodal Navigation & Obstacle Avoidance
 
-`src/network/multimodal_router.py` (`BangkokMultimodalRouter`) powers low-memory (< 400 MB RSS) all-Bangkok A* routing with strict mode separation:
+`src/network/multimodal_router.py` (`BangkokMultimodalRouter`) powers low-memory (< 600 MB RSS) all-Bangkok A* routing with strict mode separation across **424,560 nodes and 510,861 edges** (built from **218,136 roads/streets/sois**, **23,256 footways/paths/cycleways**, **2,656 stairs**, and **77 elevators**; **97.5% wheelchair LCC**, **98.4% bicycle LCC**, **54,446 edges snapped to real Traffy Fondue obstacles**), paired with **45,673 indexed real obstacles** (`39,226` Traffy Fondue + `3,251` CV + `2,653` OSM stairs + `543` OSM narrow `<1.50 m`) and **4,518 offline geocode places**:
 1. Primary fast path: compact Colab-compiled SQLite graph (`data/processed/network/bangkok_multimodal_graph.sqlite`) with on-demand edge geometry/metadata lookup.
 2. Secondary check: compact NumPy archive (`data/processed/network/bangkok_routing_compact.npz`).
 3. Fallback: existing NetworkX GeoJSON (`data/processed/osm/bangkok/bangkok_pedestrian_network_combined.geojson`).

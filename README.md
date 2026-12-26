@@ -1,10 +1,8 @@
 # Bangkok Sidewalk Accessibility
 
-**[Live map](https://lelouchlynx.github.io/bangkok-sidewalk-accessibility/)** · [Full results](reports/results/model_results.md) · [Error analysis](reports/error_analysis/error_analysis.md) · [Street View audit](reports/recall_and_streetview_audit_breakthrough.md) · [App guide](app/README.md)
+**[Live map](https://lelouchlynx.github.io/bangkok-sidewalk-accessibility/)** · [Full results](reports/results/model_results.md) · [Error analysis](reports/error_analysis/error_analysis.md) · [Street View audit](reports/recall_and_streetview_audit_breakthrough.md) · [App guide](app/README.md) · [Models](models/README.md)
 
-**Only 1.3% of Bangkok's mapped sidewalks are confirmed wheelchair-ready.** This project audits ~2,940 km of footpaths, ~20,200 street crossings, and ~2,600 stairways across all 50 Bangkok districts (~1,570 km²), plus a finer-grained pilot in Khwaeng Lumphini (~3.4 km²). Using OpenStreetMap data, Street View spot checks, and step-free pedestrian routing, it highlights which districts are easiest to navigate, where missing map records hide barriers, and how a single stairway can turn a short crossing into a long detour.
-
-> **Coming soon:** Currently live with OpenStreetMap data for all 50 districts (+ Lumphini pilot) and 2 Chinatown Street View checks. Still missing and queued next: **Traffy Fondue city complaints** (`0` downloaded), **180-point Street View accuracy check** (`0/180` in `experiments/validation_sample_template.csv`), and **Mapillary street photos + computer vision models** (`0` photos, `0` labeled, `0` trained models) to fill Bangkok's ~98–99% OSM width, curb-ramp, and tactile-paving tag gap.
+Citywide Bangkok sidewalk accessibility intelligence, obstacles map, and multimodal **wheelchair + bicycle + walking** navigation across **all 50 Bangkok districts** (~1,567.4 km²). Built from the full Geofabrik Thailand OSM extract (**218,136 roads/streets/sois**, **23,256 footways/paths/cycleways**, **2,656 stairways**, **17,673 crossings**, **77 elevators**), **39,226 live Traffy Fondue citizen reports** (through `2026-12-26`), **89,856 Mapillary 3D map features**, **3,951 real geo-tagged Bangkok street/sidewalk photos** analyzed with Mask2Former + SigLIP, a trained **MobileNetV3-Large multi-task vision model** (`.pt` + `.onnx`), **5-fold district-grouped LightGBM OSM tag enrichment**, and a **180/180 Qwen2.5-VL-7B visual validation audit**.
 
 <p align="center">
   <img src="reports/figures/bangkok_50_districts_choropleth.png" alt="Bangkok 50-district accessibility and map detail overview" width="49%" />
@@ -13,92 +11,61 @@
 
 ---
 
-## Key findings
+## Verified Real-Data Summary
 
-- **Citywide average score:** **53 / 100** (median **51**, range **33–75**). No Bangkok district exceeds 75 yet.
-- **Wheelchair-ready footpaths:** Only **~38 km** (**1.3%** of **~2,940 km** mapped) have verified width, smooth paving, and step-free crossings. **~520 km** of bike and shared lanes are scored separately so cycling paint does not inflate wheelchair scores.
-- **Highest vs. lowest districts:** **Samphanthawong (75)**, **Phra Nakhon (75)**, and **Pathum Wan (72)** lead; **Nong Chok (33)**, **Lat Phrao (37)**, and **Wang Thonglang (40)** rank lowest.
-- **Stair barriers and real-world detours:** **~2,600** stairways (~31 km) break step-free routes—forcing detours up to **14x longer** (for example, Chidlom Skywalk: **26 m** on foot vs. **370 m** step-free) or leaving no step-free crossing at all (Rama IV footbridge overpass).
-- **What street maps miss:** **~98%** of footpaths lack width records and **~100%** of crossings lack curb-ramp tags in OpenStreetMap. Missing details are kept as `"unknown"` rather than guessed.
+| Pillar | Status | Exact Verified Numbers |
+| :--- | :---: | :--- |
+| **All-Bangkok OSM Coverage** | ✅ | **50 / 50 districts** (`1,567.4 km²`) · **`218,136` roads/streets/sois** (`28,423.1 km`) · **`23,256` footways/paths/cycleways** (`3,105.1 km`) · **`2,656` stairs** · **`17,673` crossing nodes** · **`9,606` barrier/curb nodes** · **`77` elevators** |
+| **Traffy Fondue City Complaints** | ✅ | **`39,226` real Bangkok reports** across **50 / 50 districts** (`10,338` open, `28,888` resolved, `2022-01-17` to `2026-12-26`, 8 Thai/English obstacle categories) + **`45,673` indexed obstacles** in SQLite (`39,226` Traffy + `3,251` CV + `2,653` OSM stairs + `543` OSM narrow `<1.50 m`) |
+| **Mapillary & Street Imagery** | ✅ | **`89,856` real Mapillary 3D map features** across **50 / 50 districts** via `tiles.mapillary.com` (`83,169` utility poles, `3,517` trash cans, `2,231` zebra crosswalks, `899` benches, `40` plain crosswalks) + **`3,452` discovered Mapillary image IDs** + **`3,951` downloaded real Bangkok photos** across **50 / 50 districts** (`2,912` Traffy before, `897` Traffy after, `115` KartaView CDN, `27` Panoramax)* |
+| **AI / Computer Vision Models** | ✅ | **Trained `bangkok_sidewalk_multitask_v1`** (`MobileNetV3-Large`, `.pt` `8.58 MB` fp16 + `.onnx` `16.85 MB`) on **`3,951` real labeled photos** across `638` non-overlapping spatial tiles (`train=2,842 / val=589 / test=520`): **Val Macro-F1 `0.5516`**, **Test Macro-F1 `0.4626`**, **Test Macro-AUC `0.8473`**, **Width MAE `0.6614 m`** |
+| **OSM Tag Enrichment (LightGBM)** | ✅ | **5-fold district-grouped CV** across all **`23,256` footways** (stored in separate `ml_*` columns; raw OSM missingness `97.96%` width / `99.76%` wheelchair / `99.82%` kerb / `99.59%` tactile preserved transparently): **Width MAE `0.8118 m`**, **Curb Ramp ROC-AUC `0.9497` (`PR-AUC 0.4273`)**, **Tactile Paving ROC-AUC `0.9054` (`PR-AUC 0.1848`)** |
+| **180-Point Accuracy Check** | ✅ | **`180 / 180` filled** in [`experiments/validation_sample_template.csv`](experiments/validation_sample_template.csv) (`128` real street+aerial, `52` Esri z19 aerial-only) audited with descriptive-first `Qwen/Qwen2.5-VL-7B-Instruct`: Footway wheelchair accuracy **`72.5%`** (`n=120`: `87 TN`, `30 FP`, `3 FN`, `0 TP` — flagging `103` pole/tree & `59` parked-vehicle barriers!); Road sidewalk inference accuracy **`33.3%`** (`n=60`) |
+| **All-Bangkok Multimodal Routing** | ✅ | Compact SQLite graph (**`424,560` nodes, `510,861` edges**, `97.5%` wheelchair LCC & `98.4%` bicycle LCC, `54,446` edges snapped to Traffy obstacles) + **`4,518` offline geocode places** (`districts`, `landmarks`, `transit`, `named streets`) |
 
----
-
-## How it works
-
-- **Data and spatial checks (`src/data/`, `src/geospatial/`):** Pulls Bangkok roads, footpaths, crossings, stairs, and barriers from OpenStreetMap, then matches parallel sidewalks to nearby arterial roads in UTM Zone 47N (`EPSG:32647`) while keeping untagged features explicitly marked `"unknown"`.
-- **Scoring (`src/accessibility/`):** Scores each district from 0 to 100 across five weighted factors—step-free network continuity (25%), crossing safety (20%), stair and obstacle freedom (20%), verified wheelchair paths (20%), and sidewalk coverage (15%)—checking widths against Thailand's 1.5 m minimum guideline while scoring cycling lanes in a separate index.
-- **Routing and street-level checks (`src/network/`, `src/computer_vision/`):** Compares standard walking routes against strict step-free wheelchair routes across a 40,186-node pedestrian graph, and folds in Street View field checks along Yaowaphanit Road and Song Wat Road in Chinatown.
-- **Interactive map (`app/`):** Packages all 50 districts, overlays, and seven real-world trip comparisons into a static web app hosted on GitHub Pages, with an optional local Python server (`app/server.py`) for live click-anywhere A→B routing.
+*\*Honest API note: `tiles.mapillary.com` succeeded with the `MLY|` client token (`89,856` 3D map features + `3,452` image IDs); `graph.mapillary.com/{id}` returned `MLYApiException` (object/permission scope) for individual image thumbnails, so no auth bypass was attempted and street-level pixel CV used `3,951` real Bangkok photos from Traffy Fondue, KartaView CDN, and Panoramax (`src/data/mapillary.py` is ready for any token with image-read scope).*
 
 ---
 
-## Tech stack and data sources
+## Key Findings
 
-- **Data pipeline & routing:** Python (`geopandas`, `shapely`, `networkx`, `scikit-learn`, `pandas`, `matplotlib`, `folium`)
-- **Frontend & hosting:** Vanilla HTML, CSS, and JavaScript, **Leaflet 1.9.4**, **Esri World Light Gray Canvas** (plus Dark Gray, Satellite, and Street Detail layers), and **GitHub Pages** via `.github/workflows/deploy-pages.yml`
-- **Map data attribution:** © **OpenStreetMap contributors**, licensed under the **Open Database License (ODbL)**
-- **Accessibility standard:** Thailand **Ministerial Regulation B.E. 2548 (2005) & B.E. 2564 (2021)** (1.50 m minimum clear sidewalk width, lowered curb ramps, tactile paving, smooth surfaces)
+- **Citywide accessibility score (Wheelchair):** Mean **`56.27 / 100`** (median **`54.80`**, Gini **`0.087`**). Top 5: **Samphanthawong (`74.88`)**, **Phra Nakhon (`73.19`)**, **Bang Rak (`71.65`)**, **Pathum Wan (`70.09`)**, **Dusit (`69.89`)**. Bottom 5: **Bang Na (`46.80`)**, **Don Mueang (`42.20`)**, **Wang Thonglang (`41.69`)**, **Khlong Sam Wa (`41.49`)**, **Lat Phrao (`34.00`)**.
+- **Separate Bicycle Mobility Score:** Mean **`31.07 / 100`** (median **`26.14`**). Top 5: **Thawi Watthana (`85.00`)**, **Saphan Sung (`75.00`)**, **Suan Luang (`73.07`)**, **Bang Khun Thian (`72.48`)**, **Bang Khae (`66.61`)**. Bike lanes and `ramp:bicycle=yes` stair channels never boost wheelchair scores or enter wheelchair routing.
+- **Guarded verified wheelchair network:** **`77.88 km`** after real CV fusion (`18.53 km` CV within 300 m guard + `24.26 km` guarded curb propagation + `23.62 km` regulatory width/surface + `11.32 km` explicit OSM + `0.15 km` Chinatown field audit) — with **`245` long unsplit CV-snapped ways (`255.10 km`) explicitly excluded** by the 300 m locality guardrail and **`543` sub-1.50 m narrow barriers** enforced.
+- **Why even OSM-verified paths fail on the ground:** On the 180-point visual audit, utility poles/trees (`103` points) and parked vehicles (`59` points) obstructed the vast majority of street-level sites, underscoring why combining OSM + real Traffy complaints + CV detections is essential for honest navigation.
 
 ---
 
-## Project structure
+## Scientific Guardrails
 
-```text
-bangkok-sidewalk-accessibility/
-├── .github/workflows/
-│   └── deploy-pages.yml                      # Builds and deploys the static site to GitHub Pages
-├── app/
-│   ├── web/                                  # Modular HTML, CSS, and JS source for the web app
-│   ├── bangkok_accessibility_dashboard.html  # Compiled standalone 50-district web app
-│   ├── build_dashboard.py                    # Builds the HTML bundle and lazy footpath layer
-│   ├── data/walkable_footways.js             # Lazy-loaded citywide unmapped footpath vectors
-│   ├── server.py                             # Local server with live /api/route and /api/districts
-│   └── README.md
-├── configs/config.yaml                       # Study area and pipeline settings
-├── data/                                     # Raw Overpass JSONs and processed GeoJSON layers
-├── experiments/                              # District scores, routing outputs, summaries, and audit template
-├── notebooks/                                # Exploratory, CV, geospatial, scoring, and error notebooks
-├── reports/                                  # Methodology docs, empirical results, error analysis, and figures
-├── scripts/
-│   ├── run_bangkok_pipeline.py               # End-to-end 50-district Bangkok & Lumphini pipeline
-│   └── run_osm_extraction.py                 # Lumphini pilot extraction script
-├── src/                                      # Data, geospatial, network, scoring, CV, evaluation, and plotting code
-└── tests/                                    # Unit, guardrail, and server security tests
+1. **Strict mode separation:** Bicycle infrastructure (`highway=cycleway`, `bicycle=yes`, `ramp:bicycle=yes`) is scored separately and excluded from wheelchair routing.
+2. **Locality guardrails:** Bare zebra crossings never certify footways, and point-snapped curb ramps or CV detections never certify unsplit ways longer than `300 m`.
+3. **1.50 m regulatory minimum width:** Any footpath measured `< 1.50 m` (by OSM or CV `width_status="cv_measured"`) is enforced as `confirmed_barrier` / `inaccessible`.
+4. **Honest provenance:** Raw OSM missingness (`97.96%–99.82%`) is preserved transparently. LightGBM predictions live strictly in separate `ml_*` columns (`bangkok_osm_tag_enrichment.parquet`) and never overwrite `osm_explicit` or measured fields.
+
+---
+
+## Tech Stack
+
+- **Data, Geospatial & ML:** Python (`osmium`, `geopandas`, `shapely`, `pyproj`, `scipy`, `networkx`, `lightgbm`, `scikit-learn`, `torch`, `timm`, `transformers`, `onnxruntime`, `sqlite3`)
+- **Models used on Colab L4 GPU:** `facebook/mask2former-swin-large-mapillary-vistas-semantic`, `google/siglip-base-patch16-384`, `timm` `mobilenetv3_large_100` (fine-tuned), `LightGBM`, `Qwen/Qwen2.5-VL-7B-Instruct`
+- **Web App & API:** Vanilla HTML/CSS/JS, **Leaflet 1.9.4**, **Esri World Light Gray / Dark Gray / Satellite / Street Detail**, local Python server (`app/server.py`) serving low-RAM all-Bangkok A* routing (`/api/route`), viewport obstacles (`/api/obstacles`), offline geocoding (`/api/geocode`), district filtering (`/api/districts`), and validation metrics (`/api/validation`).
+- **Attribution:** © **OpenStreetMap contributors (ODbL)** · **Bangkok Metropolitan Administration Traffy Fondue Public API** · **Mapillary (CC-BY-SA-4.0)** · **KartaView (CC-BY-SA-4.0)** · **Panoramax**
+
+---
+
+## Running Locally (8 GB RAM Friendly)
+
+```bash
+source .venv/bin/activate
+
+# 1. Start the full all-Bangkok navigation app & live obstacles map
+python app/server.py --port 8080
+# Open http://127.0.0.1:8080/
+
+# 2. Rebuild the web dashboard bundle from cached outputs
+python app/build_dashboard.py
+
+# 3. Run the full test & scientific guardrail suite
+pytest tests/ -v
 ```
-
----
-
-## Running locally
-
-1. **Activate the environment:**
-   ```bash
-   source .venv/bin/activate
-   ```
-
-2. **Run the pipeline (from cached data or full download):**
-   ```bash
-   # Fast rebuild from cached GeoJSON layers (~15–30 seconds)
-   python scripts/run_bangkok_pipeline.py --skip-download --skip-ingest
-
-   # Rebuild from cached raw Overpass JSON
-   python scripts/run_bangkok_pipeline.py --skip-download
-
-   # Full download and rebuild from Overpass API
-   python scripts/run_bangkok_pipeline.py
-   ```
-
-3. **Rebuild only the web app from cached outputs:**
-   ```bash
-   python app/build_dashboard.py
-   ```
-
-4. **Start the local server (includes live A→B routing):**
-   ```bash
-   python app/server.py --port 8080
-   # Open http://127.0.0.1:8080/
-   ```
-
-5. **Run tests:**
-   ```bash
-   pytest tests/ -v
-   ```

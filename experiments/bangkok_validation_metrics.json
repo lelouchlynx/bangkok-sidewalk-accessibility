@@ -1,0 +1,91 @@
+{
+  "total_rows": 180,
+  "footway_wheelchair_verification": {
+    "n_labeled": 120,
+    "tp": 0,
+    "fp": 30,
+    "fn": 3,
+    "tn": 87,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "accuracy": 0.725
+  },
+  "road_sidewalk_inference": {
+    "n_labeled": 60,
+    "tp": 1,
+    "fp": 38,
+    "fn": 2,
+    "tn": 19,
+    "precision": 0.0256,
+    "recall": 0.3333,
+    "f1": 0.0476,
+    "accuracy": 0.3333
+  },
+  "by_confidence_stratum": {
+    "high": {
+      "n_labeled": 23,
+      "tp": 0,
+      "fp": 17,
+      "fn": 0,
+      "tn": 6,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.2609
+    },
+    "low": {
+      "n_labeled": 21,
+      "tp": 0,
+      "fp": 12,
+      "fn": 1,
+      "tn": 8,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.381
+    },
+    "medium": {
+      "n_labeled": 16,
+      "tp": 1,
+      "fp": 9,
+      "fn": 1,
+      "tn": 5,
+      "precision": 0.1,
+      "recall": 0.5,
+      "f1": 0.1667,
+      "accuracy": 0.375
+    }
+  },
+  "status": "evaluated",
+  "n_total": 180,
+  "n_labeled": 180,
+  "total_labeled": 180,
+  "street_level_verified_count": 128,
+  "aerial_only_count": 52,
+  "auditor_method": "Qwen/Qwen2.5-VL-7B-Instruct descriptive-first disability-access audit over real KartaView/Traffy street-level photos (128/180) + Esri World Imagery z19 aerial crops (180/180)",
+  "ground_truth_accessible_counts": {
+    "no": 177,
+    "yes": 3
+  },
+  "ground_truth_sidewalk_exists_counts": {
+    "no": 157,
+    "yes": 23
+  },
+  "ground_truth_curb_ramp_counts": {
+    "unknown": 180
+  },
+  "ground_truth_width_ok_counts": {
+    "unknown": 179,
+    "yes": 1
+  },
+  "visible_barriers_counts": {
+    "poles_or_tree": 103,
+    "parked_vehicle": 59,
+    "none": 7,
+    "occluded_trees_or_roof": 5,
+    "vendor_stall": 3,
+    "stairs": 2,
+    "no": 1
+  }
+}

@@ -1,147 +1,120 @@
 {
   "districts_evaluated": 50,
   "total_bangkok_area_km2": 1567.39,
-  "total_footway_segments": 19864,
-  "total_footway_length_km": 2940.72,
-  "total_crossings": 20216,
-  "total_stair_segments": 2611,
-  "total_barrier_curb_nodes": 9367,
-  "total_road_segments": 12718,
-  "total_road_length_km": 3285.5,
-  "verified_wheelchair_km": 38.3,
+  "total_footway_segments": 23256,
+  "total_footway_length_km": 3105.08,
+  "total_crossings": 17673,
+  "total_stair_segments": 2656,
+  "total_barrier_curb_nodes": 9606,
+  "total_elevator_nodes": 77,
+  "total_road_segments": 218136,
+  "total_road_length_km": 28423.08,
+  "verified_wheelchair_km": 77.88,
   "verified_wheelchair_by_source_km": {
-    "ground_truth_audit": 0.44,
-    "node_curb_propagation": 7.22,
-    "osm_explicit": 14.05,
-    "regulatory_width_and_surface": 16.6
+    "cv_detection": 18.53,
+    "ground_truth_audit": 0.15,
+    "node_curb_propagation": 24.26,
+    "osm_explicit": 11.32,
+    "regulatory_width_and_surface": 23.62
   },
-  "sub_1_50m_barriers_detected": 94,
-  "bicycle_shared_evidence_km": 521.05,
-  "cycleway_length_km": 197.7,
-  "mean_wheelchair_accessibility_score": 52.52,
-  "mean_accessibility_score": 52.52,
-  "median_accessibility_score": 50.76,
-  "std_accessibility_score": 9.04,
-  "mean_bicycle_mobility_score": 32.05,
-  "median_bicycle_mobility_score": 24.1,
-  "mean_data_confidence_score": 53.46,
-  "accessibility_confidence_pearson_r": 0.7104,
+  "sub_1_50m_barriers_detected": 543,
+  "local_cv_long_unsplit_ways_excluded": 245,
+  "bicycle_shared_evidence_km": 534.26,
+  "cycleway_length_km": 245.75,
+  "mean_wheelchair_accessibility_score": 56.27,
+  "mean_accessibility_score": 56.27,
+  "median_accessibility_score": 54.8,
+  "std_accessibility_score": 8.8,
+  "mean_bicycle_mobility_score": 31.07,
+  "median_bicycle_mobility_score": 26.14,
+  "mean_data_confidence_score": 49.49,
+  "accessibility_confidence_pearson_r": 0.8195,
   "quadrant_counts": {
-    "Verified Accessible Leader": 18,
-    "Data-Sparse / Needs Survey": 18,
-    "Promising Under-Tagged": 7,
-    "Mapped Priority Deficit": 7
+    "Verified Accessible Leader": 20,
+    "Data-Sparse / Needs Survey": 20,
+    "Promising Under-Tagged": 5,
+    "Mapped Priority Deficit": 5
   },
-  "footway_distribution_gini": 0.3156,
-  "accessibility_score_gini": 0.0949,
+  "footway_distribution_gini": 0.3185,
+  "accessibility_score_gini": 0.087,
   "spatial_inference_lift": {
-    "total_road_segments": 12718,
-    "explicit_osm_yes": 3039,
-    "spatially_inferred_yes": 4912,
-    "total_confirmed_yes": 7951,
-    "explicit_yes_pct": 23.9,
-    "total_yes_pct": 62.52,
-    "coverage_lift_multiplier": 2.62,
-    "explicit_osm_no": 535,
-    "remaining_unknown_roads": 4232,
-    "remaining_unknown_pct": 33.28,
-    "arterial_road_segments": 11310,
-    "arterial_explicit_osm_yes": 2160,
-    "arterial_spatially_inferred_yes": 4880,
-    "arterial_total_confirmed_yes": 7040,
-    "arterial_explicit_yes_pct": 19.1,
-    "arterial_total_yes_pct": 62.25,
-    "arterial_coverage_lift_multiplier": 3.26,
-    "arterial_unknown_pct": 37.25
-  },
-  "network_continuity": {
-    "total_nodes": 40186,
-    "total_edges": 42978,
-    "total_length_km": 2968.063,
-    "walkable_length_km": 2723.491,
-    "stair_barrier_length_km": 30.704,
-    "non_wheelchair_traversable_length_km": 244.572,
-    "verified_wheelchair_length_km": 36.996,
-    "bicycle_shared_length_km": 524.762,
-    "ambulatory_components": 3825,
-    "wheelchair_components": 4905,
-    "fragmentation_increase_components": 1080,
-    "ambulatory_lcc_edge_ratio": 0.4902,
-    "wheelchair_lcc_edge_ratio": 0.3997,
-    "wheelchair_lcc_length_km": 941.999,
-    "barrier_free_edge_ratio": 0.9176,
-    "network_continuity_index": 0.7105,
-    "dead_end_node_count": 14072,
-    "dead_end_ratio": 0.3502
+    "total_road_segments": 218136,
+    "explicit_osm_yes": 0,
+    "spatially_inferred_yes": 19407,
+    "total_confirmed_yes": 19407,
+    "explicit_yes_pct": 0.0,
+    "total_yes_pct": 8.9,
+    "coverage_lift_multiplier": 19407.0,
+    "explicit_osm_no": 662,
+    "remaining_unknown_roads": 198067,
+    "remaining_unknown_pct": 90.8,
+    "arterial_road_segments": 11622,
+    "arterial_explicit_osm_yes": 0,
+    "arterial_spatially_inferred_yes": 5692,
+    "arterial_total_confirmed_yes": 5692,
+    "arterial_explicit_yes_pct": 0.0,
+    "arterial_total_yes_pct": 48.98,
+    "arterial_coverage_lift_multiplier": 5692.0,
+    "arterial_unknown_pct": 50.02
   },
   "top_5_districts": [
     {
       "district_name_en": "Samphanthawong",
-      "accessibility_score": 74.84,
+      "accessibility_score": 74.88,
       "accessibility_grade": "B (Moderate-High)"
     },
     {
       "district_name_en": "Phra Nakhon",
-      "accessibility_score": 74.74,
+      "accessibility_score": 73.19,
+      "accessibility_grade": "B (Moderate-High)"
+    },
+    {
+      "district_name_en": "Bang Rak",
+      "accessibility_score": 71.65,
       "accessibility_grade": "B (Moderate-High)"
     },
     {
       "district_name_en": "Pathum Wan",
-      "accessibility_score": 71.99,
+      "accessibility_score": 70.09,
       "accessibility_grade": "B (Moderate-High)"
     },
     {
       "district_name_en": "Dusit",
-      "accessibility_score": 65.68,
-      "accessibility_grade": "B (Moderate-High)"
-    },
-    {
-      "district_name_en": "Chatuchak",
-      "accessibility_score": 63.27,
+      "accessibility_score": 69.89,
       "accessibility_grade": "B (Moderate-High)"
     }
   ],
   "bottom_5_districts": [
     {
-      "district_name_en": "Nong Chok",
-      "accessibility_score": 33.15,
-      "accessibility_grade": "D (Low / Fragmented)"
+      "district_name_en": "Bang Na",
+      "accessibility_score": 46.8,
+      "accessibility_grade": "C (Moderate)"
     },
     {
-      "district_name_en": "Lat Phrao",
-      "accessibility_score": 37.43,
+      "district_name_en": "Don Mueang",
+      "accessibility_score": 42.2,
       "accessibility_grade": "D (Low / Fragmented)"
     },
     {
       "district_name_en": "Wang Thonglang",
-      "accessibility_score": 40.32,
+      "accessibility_score": 41.69,
       "accessibility_grade": "D (Low / Fragmented)"
     },
     {
       "district_name_en": "Khlong Sam Wa",
-      "accessibility_score": 40.78,
+      "accessibility_score": 41.49,
       "accessibility_grade": "D (Low / Fragmented)"
     },
     {
-      "district_name_en": "Sai Mai",
-      "accessibility_score": 41.39,
+      "district_name_en": "Lat Phrao",
+      "accessibility_score": 34.0,
       "accessibility_grade": "D (Low / Fragmented)"
     }
   ],
   "top_5_bicycle_districts": [
     {
       "district_name_en": "Thawi Watthana",
-      "bicycle_mobility_score": 89.76,
-      "bicycle_mobility_grade": "A (High Accessibility)"
-    },
-    {
-      "district_name_en": "Bang Khun Thian",
-      "bicycle_mobility_score": 89.69,
-      "bicycle_mobility_grade": "A (High Accessibility)"
-    },
-    {
-      "district_name_en": "Bang Khae",
-      "bicycle_mobility_score": 75.0,
+      "bicycle_mobility_score": 85.0,
       "bicycle_mobility_grade": "A (High Accessibility)"
     },
     {
@@ -150,29 +123,131 @@
       "bicycle_mobility_grade": "A (High Accessibility)"
     },
     {
-      "district_name_en": "Prawet",
-      "bicycle_mobility_score": 74.92,
+      "district_name_en": "Suan Luang",
+      "bicycle_mobility_score": 73.07,
+      "bicycle_mobility_grade": "B (Moderate-High)"
+    },
+    {
+      "district_name_en": "Bang Khun Thian",
+      "bicycle_mobility_score": 72.48,
+      "bicycle_mobility_grade": "B (Moderate-High)"
+    },
+    {
+      "district_name_en": "Bang Khae",
+      "bicycle_mobility_score": 66.61,
       "bicycle_mobility_grade": "B (Moderate-High)"
     }
   ],
-  "lumphini_network_continuity": {
-    "total_nodes": 856,
-    "total_edges": 956,
-    "total_length_km": 42.597,
-    "walkable_length_km": 41.437,
-    "stair_barrier_length_km": 0.675,
-    "non_wheelchair_traversable_length_km": 1.16,
-    "verified_wheelchair_length_km": 1.158,
-    "bicycle_shared_length_km": 7.672,
-    "ambulatory_components": 62,
-    "wheelchair_components": 83,
-    "fragmentation_increase_components": 21,
-    "ambulatory_lcc_edge_ratio": 0.6234,
-    "wheelchair_lcc_edge_ratio": 0.6194,
-    "wheelchair_lcc_length_km": 28.42,
-    "barrier_free_edge_ratio": 0.9728,
-    "network_continuity_index": 0.8314,
-    "dead_end_node_count": 274,
-    "dead_end_ratio": 0.3201
-  }
+  "traffy_summary": {
+    "total_obstacles": 39226,
+    "open_obstacles": 10338,
+    "resolved_obstacles": 28888,
+    "districts_covered": 50,
+    "with_photo_url": 39226,
+    "with_after_photo": 30028,
+    "date_range": {
+      "min": "2022-01-17 02:57:06",
+      "max": "2026-12-26 15:19:58"
+    },
+    "by_category": {
+      "vendor_encroachment": 8932,
+      "missing_or_blocked_curb_ramp": 7992,
+      "crossing_or_footbridge_hazard": 7099,
+      "parked_vehicle_on_sidewalk": 6611,
+      "damaged_or_uneven_pavement": 5743,
+      "utility_or_infrastructure_obstruction": 1202,
+      "bike_lane_obstruction": 1037,
+      "flooding_or_drainage_hazard": 610
+    },
+    "top_districts": [
+      {
+        "district_name_en": "Pathum Wan",
+        "total": 2824,
+        "open": 726
+      },
+      {
+        "district_name_en": "Chatuchak",
+        "total": 2234,
+        "open": 477
+      },
+      {
+        "district_name_en": "Bang Kapi",
+        "total": 2177,
+        "open": 555
+      },
+      {
+        "district_name_en": "Khlong Toei",
+        "total": 1944,
+        "open": 514
+      },
+      {
+        "district_name_en": "Bangkok Noi",
+        "total": 1692,
+        "open": 411
+      },
+      {
+        "district_name_en": "Vadhana",
+        "total": 1510,
+        "open": 348
+      },
+      {
+        "district_name_en": "Sathon",
+        "total": 1460,
+        "open": 242
+      },
+      {
+        "district_name_en": "Bang Rak",
+        "total": 1414,
+        "open": 487
+      },
+      {
+        "district_name_en": "Ratchathewi",
+        "total": 1326,
+        "open": 304
+      },
+      {
+        "district_name_en": "Phra Nakhon",
+        "total": 1300,
+        "open": 279
+      }
+    ],
+    "source": "Traffy Fondue BMA Official Public API (publicapi.traffy.in.th/share/teamchadchart/search)"
+  },
+  "osm_tag_enrichment_summary": {
+    "model": "LightGBM 5-fold district-grouped CV (+ Mapillary 3D features)",
+    "footways_enriched": 23256,
+    "mapillary_3d_features_used": 89856,
+    "raw_osm_missingness_pct": {
+      "footway_width_unknown_pct": 97.96,
+      "footway_surface_unknown_pct": 68.54,
+      "footway_wheelchair_unknown_pct": 99.76,
+      "crossing_kerb_unknown_pct": 99.82,
+      "crossing_signals_unknown_pct": 95.48,
+      "crossing_tactile_unknown_pct": 99.59,
+      "stairs_ramp_unknown_pct": 89.31,
+      "stairs_handrail_unknown_pct": 78.88,
+      "road_sidewalk_unknown_pct": 90.8,
+      "arterial_road_sidewalk_unknown_pct": 50.02
+    },
+    "cv_measured_width_added": 1420,
+    "cv_curb_ramp_segments": 778,
+    "cv_tactile_segments": 172,
+    "width_model": {
+      "n_train_measured": 1895,
+      "cv_mae_m": 0.8118,
+      "cv_rmse_m": 1.0119
+    },
+    "curb_ramp_model": {
+      "n_pos": 778,
+      "cv_roc_auc": 0.9497,
+      "cv_pr_auc": 0.4273
+    },
+    "tactile_model": {
+      "n_pos": 172,
+      "cv_roc_auc": 0.9054,
+      "cv_pr_auc": 0.1848
+    },
+    "note": "ML-imputed attributes stay strictly in separate ml_* columns and NEVER overwrite osm_explicit or measured values."
+  },
+  "mapillary_3d_features_count": 89856
 }

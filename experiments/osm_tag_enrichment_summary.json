@@ -1,0 +1,36 @@
+{
+  "model": "LightGBM 5-fold district-grouped CV (+ Mapillary 3D features)",
+  "footways_enriched": 23256,
+  "mapillary_3d_features_used": 89856,
+  "raw_osm_missingness_pct": {
+    "footway_width_unknown_pct": 97.96,
+    "footway_surface_unknown_pct": 68.54,
+    "footway_wheelchair_unknown_pct": 99.76,
+    "crossing_kerb_unknown_pct": 99.82,
+    "crossing_signals_unknown_pct": 95.48,
+    "crossing_tactile_unknown_pct": 99.59,
+    "stairs_ramp_unknown_pct": 89.31,
+    "stairs_handrail_unknown_pct": 78.88,
+    "road_sidewalk_unknown_pct": 90.8,
+    "arterial_road_sidewalk_unknown_pct": 50.02
+  },
+  "cv_measured_width_added": 1420,
+  "cv_curb_ramp_segments": 778,
+  "cv_tactile_segments": 172,
+  "width_model": {
+    "n_train_measured": 1895,
+    "cv_mae_m": 0.8118,
+    "cv_rmse_m": 1.0119
+  },
+  "curb_ramp_model": {
+    "n_pos": 778,
+    "cv_roc_auc": 0.9497,
+    "cv_pr_auc": 0.4273
+  },
+  "tactile_model": {
+    "n_pos": 172,
+    "cv_roc_auc": 0.9054,
+    "cv_pr_auc": 0.1848
+  },
+  "note": "ML-imputed attributes stay strictly in separate ml_* columns and NEVER overwrite osm_explicit or measured values."
+}

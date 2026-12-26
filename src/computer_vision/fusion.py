@@ -544,7 +544,13 @@ def fuse_cv_and_ground_truth_with_layers(
     # 3d. Auto-attach ML OSM tag enrichment strictly as separate `ml_*` columns
     resolved_enrich = _resolve_first_existing(osm_enrichment_path, DEFAULT_OSM_ENRICHMENT_PATHS, auto_discover_artifacts)
     if resolved_enrich is not None:
-        df_enrich = load_osm_tag_enrichment(resolved_enrich)
+        try:
+            df_enrich = load_osm_tag_enrichment(resolved_enrich)
+        except ImportError as exc:
+            if osm_enrichment_path is not None:
+                raise
+            logger.warning("Skipping auto-discovered ML enrichment %s (optional dependency missing): %s", resolved_enrich, exc)
+            df_enrich = pd.DataFrame()
         if not df_enrich.empty:
             if not fw.empty:
                 fw = _attach_osm_tag_enrichment(fw, df_enrich)

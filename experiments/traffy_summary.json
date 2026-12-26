@@ -1,0 +1,75 @@
+{
+  "total_obstacles": 39226,
+  "open_obstacles": 10338,
+  "resolved_obstacles": 28888,
+  "districts_covered": 50,
+  "with_photo_url": 39226,
+  "with_after_photo": 30028,
+  "date_range": {
+    "min": "2022-01-17 02:57:06",
+    "max": "2026-12-26 15:19:58"
+  },
+  "by_category": {
+    "vendor_encroachment": 8932,
+    "missing_or_blocked_curb_ramp": 7992,
+    "crossing_or_footbridge_hazard": 7099,
+    "parked_vehicle_on_sidewalk": 6611,
+    "damaged_or_uneven_pavement": 5743,
+    "utility_or_infrastructure_obstruction": 1202,
+    "bike_lane_obstruction": 1037,
+    "flooding_or_drainage_hazard": 610
+  },
+  "top_districts": [
+    {
+      "district_name_en": "Pathum Wan",
+      "total": 2824,
+      "open": 726
+    },
+    {
+      "district_name_en": "Chatuchak",
+      "total": 2234,
+      "open": 477
+    },
+    {
+      "district_name_en": "Bang Kapi",
+      "total": 2177,
+      "open": 555
+    },
+    {
+      "district_name_en": "Khlong Toei",
+      "total": 1944,
+      "open": 514
+    },
+    {
+      "district_name_en": "Bangkok Noi",
+      "total": 1692,
+      "open": 411
+    },
+    {
+      "district_name_en": "Vadhana",
+      "total": 1510,
+      "open": 348
+    },
+    {
+      "district_name_en": "Sathon",
+      "total": 1460,
+      "open": 242
+    },
+    {
+      "district_name_en": "Bang Rak",
+      "total": 1414,
+      "open": 487
+    },
+    {
+      "district_name_en": "Ratchathewi",
+      "total": 1326,
+      "open": 304
+    },
+    {
+      "district_name_en": "Phra Nakhon",
+      "total": 1300,
+      "open": 279
+    }
+  ],
+  "source": "Traffy Fondue BMA Official Public API (publicapi.traffy.in.th/share/teamchadchart/search)"
+}
