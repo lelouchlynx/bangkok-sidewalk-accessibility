@@ -1125,6 +1125,7 @@ def query_obstacles_sqlite(
     category: str = "",
     source: str = "all",
     limit: int = 500,
+    open_only: bool = False,
 ) -> List[Dict[str, Any]]:
     """
     Query obstacles within a bounding box from the indexed SQLite schema:
@@ -1139,10 +1140,16 @@ def query_obstacles_sqlite(
     clauses = ["lat >= ? AND lat <= ? AND lon >= ? AND lon <= ?"]
     params: List[Any] = [float(south), float(north), float(west), float(east)]
 
+    if open_only:
+        clauses.append("is_open = 1")
+
     cat_norm = str(category or "").strip().lower()
     if cat_norm and cat_norm != "all":
-        clauses.append("LOWER(category) = ?")
-        params.append(cat_norm)
+        if cat_norm in ("narrow_width", "narrow_sidewalk"):
+            clauses.append("LOWER(category) IN ('narrow_width', 'narrow_sidewalk')")
+        else:
+            clauses.append("LOWER(category) = ?")
+            params.append(cat_norm)
 
     src_norm = str(source or "all").strip().lower()
     if src_norm and src_norm != "all":
@@ -1212,28 +1219,69 @@ def query_obstacles_sqlite(
 def sample_obstacles_summary(
     sqlite_path: Optional[Path] = None,
     bangkok_layers: Optional[Dict[str, Any]] = None,
-    limit: int = 400,
+    limit: int = 480,
 ) -> Dict[str, Any]:
     """Build a compact real-data obstacle summary payload for static bundle fallback."""
     counts = count_obstacles_sqlite(sqlite_path)
     items: List[Dict[str, Any]] = []
+    sqlite_has_osm = counts["osm"] > 0
 
     p = Path(sqlite_path) if sqlite_path is not None else DEFAULT_OBSTACLES_SQLITE_PATH
     if p.is_file() and counts["total"] > 0:
-        items.extend(
-            query_obstacles_sqlite(
-                p,
-                south=13.3,
-                west=100.1,
-                north=14.2,
-                east=101.1,
-                limit=min(limit, 300),
-            )
-        )
+        conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+        try:
+            raw_rows = conn.execute(
+                "SELECT id, source, category, district_name_en, state, timestamp, "
+                "description, photo_url, lat, lon, severity, is_open "
+                "FROM obstacles WHERE lat >= 13.3 AND lat <= 14.2 AND lon >= 100.1 AND lon <= 101.1 "
+                "ORDER BY is_open DESC, severity DESC LIMIT 5000"
+            ).fetchall()
+        except sqlite3.Error as exc:
+            logger.warning("SQLite obstacle summary query failed on %s: %s", p, exc)
+            raw_rows = []
+        finally:
+            conn.close()
 
-    # Optionally include sample real OSM stair/narrow barriers if present
+        # Round-robin across districts so static GitHub Pages users see real barriers citywide
+        by_district: Dict[str, List[Tuple[Any, ...]]] = {}
+        for row in raw_rows:
+            dist = str(row[3] or "Bangkok")
+            by_district.setdefault(dist, []).append(row)
+
+        district_keys = sorted(by_district.keys())
+        max_items = max(1, int(limit))
+        round_idx = 0
+        while len(items) < max_items and district_keys:
+            next_keys: List[str] = []
+            for d_key in district_keys:
+                bucket = by_district[d_key]
+                if round_idx < len(bucket):
+                    row = bucket[round_idx]
+                    oid, src, cat, dist, state, ts, desc, photo_url, lat, lon, sev, is_open = row
+                    items.append({
+                        "id": str(oid),
+                        "source": str(src or "traffy"),
+                        "category": str(cat or "other"),
+                        "district_name_en": str(dist or ""),
+                        "state": str(state or ""),
+                        "timestamp": str(ts or ""),
+                        "description": str(desc or ""),
+                        "photo_url": _sanitize_https_url(photo_url),
+                        "lat": float(lat),
+                        "lon": float(lon),
+                        "severity": round(float(sev or 0.0), 3),
+                        "is_open": bool(is_open),
+                    })
+                    if len(items) >= max_items:
+                        break
+                    if round_idx + 1 < len(bucket):
+                        next_keys.append(d_key)
+            district_keys = next_keys
+            round_idx += 1
+
+    # Only fall back to OSM GeoJSON stairs when SQLite does not already supply OSM barriers
     osm_count = 0
-    if bangkok_layers:
+    if bangkok_layers and not sqlite_has_osm:
         stairs_gdf = bangkok_layers.get("stairs")
         if stairs_gdf is not None and not stairs_gdf.empty:
             osm_count += len(stairs_gdf)
