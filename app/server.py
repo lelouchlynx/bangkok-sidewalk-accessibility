@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Local HTTP Server & Live Multimodal Routing API for Bangkok Sidewalk Accessibility Dashboard.
+Local HTTP Server & Advisory Path API for Bangkok Sidewalk Accessibility Explorer.
 
-Serves the standalone dashboard (`app/bangkok_accessibility_dashboard.html`),
+Serves the standalone Explorer (`app/bangkok_accessibility_dashboard.html`),
 lazy-loaded vector layers (`app/data/walkable_footways.js`, `app/data/obstacles_summary.js`),
 and interactive REST endpoints:
   - GET /api/health
   - GET /api/districts?q=<search>&quadrant=<quadrant>
   - GET /api/route?orig=<lat>,<lon>&dest=<lat>,<lon>&mode=all|wheelchair|bicycle|ambulatory&avoid_obstacles=1|0
-  - GET /api/obstacles?bbox=south,west,north,east&category=<cat>&source=all|traffy|cv|osm&limit=500
+  - GET /api/obstacles?bbox=south,west,north,east&category=<cat>&source=all|traffy|cv|osm&open_only=0|1&limit=500
   - GET /api/geocode?q=<query>&limit=10
   - GET /api/validation
 """
@@ -326,7 +326,7 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
             self._send_json(500, {"error": "Internal routing error."})
 
     def _handle_obstacles(self, query: str) -> None:
-        from src.network.multimodal_router import query_obstacles_sqlite
+        from src.network.multimodal_router import count_obstacles_sqlite, query_obstacles_sqlite
 
         qs = parse_qs(query)
         try:
@@ -347,6 +347,8 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
                 raise ValueError("source must be one of: all, traffy, cv, osm.")
 
             category_raw = qs.get("category", [""])[0].strip().lower()[:64]
+            open_only_raw = qs.get("open_only", ["0"])[0]
+            open_only = _parse_bool_flag(open_only_raw, "open_only")
             limit_raw = qs.get("limit", ["500"])[0].strip()
             limit = max(1, min(1000, int(limit_raw)))
         except ValueError as exc:
@@ -357,8 +359,9 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
             results: List[Dict[str, Any]] = []
             source_counts = {"traffy": 0, "cv": 0, "osm": 0}
             has_sqlite = _OBSTACLES_SQLITE_PATH.is_file()
+            sqlite_counts = count_obstacles_sqlite(_OBSTACLES_SQLITE_PATH) if has_sqlite else {"total": 0, "osm": 0}
 
-            if has_sqlite and source_raw in ("all", "traffy", "cv"):
+            if has_sqlite:
                 sq_rows = query_obstacles_sqlite(
                     _OBSTACLES_SQLITE_PATH,
                     south=south,
@@ -368,6 +371,7 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
                     category=category_raw,
                     source=source_raw,
                     limit=limit,
+                    open_only=open_only,
                 )
                 for r in sq_rows:
                     src = str(r.get("source", "traffy")).lower()
@@ -376,14 +380,20 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
                     results.append(r)
 
             remaining = max(0, limit - len(results))
-            if source_raw in ("all", "osm") and remaining > 0:
-                # Only use OSM GeoJSON fallback if SQLite didn't already supply OSM barriers (or source==osm)
+            if source_raw in ("all", "osm") and remaining > 0 and sqlite_counts.get("osm", 0) == 0:
                 osm_items = _get_osm_barriers_cache()
                 for item in osm_items:
                     if not (south <= item["lat"] <= north and west <= item["lon"] <= east):
                         continue
-                    if category_raw and category_raw != "all" and item["category"].lower() != category_raw:
+                    if open_only and not item.get("is_open", True):
                         continue
+                    item_cat = item["category"].lower()
+                    if category_raw and category_raw != "all":
+                        if category_raw in ("narrow_width", "narrow_sidewalk"):
+                            if item_cat not in ("narrow_width", "narrow_sidewalk"):
+                                continue
+                        elif item_cat != category_raw:
+                            continue
                     results.append(item)
                     source_counts["osm"] += 1
                     if len(results) >= limit:
@@ -463,8 +473,8 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Serve Bangkok Sidewalk Accessibility Interactive Dashboard.")
-    parser.add_argument("--port", type=int, default=8080, help="Port to serve HTTP dashboard on.")
+    parser = argparse.ArgumentParser(description="Serve Bangkok Sidewalk Accessibility Explorer.")
+    parser.add_argument("--port", type=int, default=8080, help="Port to serve HTTP explorer on.")
     parser.add_argument("--host", type=str, default="127.0.0.1", help="Host interface to bind.")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser window.")
     args = parser.parse_args()
@@ -472,7 +482,7 @@ def main() -> None:
     handler = partial(AccessibilityDashboardHandler, directory=str(APP_DIR))
     server = ThreadingHTTPServer((args.host, args.port), handler)
     url = f"http://{args.host}:{args.port}/"
-    logger.info("Serving Bangkok Sidewalk Accessibility Dashboard at %s", url)
+    logger.info("Serving Bangkok Sidewalk Accessibility Explorer at %s", url)
     logger.info(
         "REST API active: /api/health, /api/districts, /api/route, /api/obstacles, /api/geocode, /api/validation"
     )
