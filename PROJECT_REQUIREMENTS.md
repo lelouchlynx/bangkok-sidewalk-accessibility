@@ -8,7 +8,7 @@
 3. **Bicycle & Shared-Path Evidence Separation (`src/accessibility/rules.py`)**: Explicit separation between `verified_wheelchair`, `bicycle_shared_evidence`, `walkable_unverified`, and `barrier_stairs`.
 4. **Topological Network & Wheelchair Routing (`src/network/`)**: Intermediate-junction graph splitting in `EPSG:32647`, connected-component continuity analysis, and comparative ambulatory vs. wheelchair routing.
 5. **50-District Scoring & Confidence Index (`src/accessibility/score.py`)**: 5-component accessibility score (`0–100`) paired with a separate data completeness confidence score (`0–100`).
-6. **Interactive Platform (`app/`)**: Self-contained HTML5/Leaflet/Chart.js analytics dashboard (`app/bangkok_accessibility_dashboard.html`) and local HTTP server (`app/server.py`).
+6. **Interactive Explorer (`app/`)**: Self-contained HTML5/Leaflet Bangkok Sidewalk Accessibility Explorer (`app/bangkok_accessibility_dashboard.html`) with desktop split-pane layout, responsive mobile view, and local HTTP server (`app/server.py`).
 
 ## 2. Scientific & Methodological Guardrails
 * **Explicit Unknowns:** Unmapped OSM tags are stored as `"unknown"` and never treated as negative evidence.
