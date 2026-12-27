@@ -44,6 +44,7 @@ from src.geospatial.load import load_bangkok_layers, load_lumphini_layers
 from src.geospatial.maps import (
     create_bangkok_choropleth_static_map,
     create_bangkok_districts_interactive_map,
+    create_bangkok_explorer_hero_card,
 )
 from src.network.analyze import analyze_network_topology
 from src.network.build_graph import build_pedestrian_graph
@@ -247,6 +248,13 @@ def run_full_bangkok_pipeline(
         create_bangkok_choropleth_static_map(
             gdf_scored_districts=gdf_scored_districts,
             output_png_path=figures_dir / "bangkok_50_districts_choropleth.png",
+        )
+        create_bangkok_explorer_hero_card(
+            gdf_scored_districts=gdf_scored_districts,
+            bangkok_layers=bangkok_layers,
+            eval_summary=eval_summary,
+            error_audit=error_audit,
+            output_png_path=figures_dir / "bangkok_portfolio_hero.png",
         )
         plot_district_rankings(
             gdf_scored_districts=gdf_scored_districts,
