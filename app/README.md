@@ -1,16 +1,23 @@
-# Bangkok Sidewalk Accessibility — Web App
+# Bangkok Sidewalk Accessibility Explorer — Web App
 
-This folder holds the frontend source, static bundle builder, and local server for the 50-district Bangkok sidewalk accessibility map, multimodal wheelchair & bicycle navigation, and real obstacles viewer.
+This folder holds the frontend source, static bundle builder, and local server for the **Bangkok Sidewalk Accessibility Explorer**: a desktop split-pane explorer with a responsive mobile view covering all 50 Bangkok districts. It helps wheelchair users understand recorded sidewalk conditions, spot mapped and reported barriers, and compare stair-avoiding path estimates — without guaranteeing that any route is accessible.
 
-**[Open the live map](https://lelouchlynx.github.io/bangkok-sidewalk-accessibility/)**
+**[Open the live explorer](https://lelouchlynx.github.io/bangkok-sidewalk-accessibility/)**
+
+## 4-Step User Journey
+
+1. **Explore an area**: Search a district, BTS/MRT station, or neighborhood, or browse all 50 districts with score tier filters.
+2. **Understand conditions**: View paired **Area Condition Score (`0–100`)** and **Map Data Coverage (`0–100%`)**, plain-language summary, verified vs. unverified path lengths, and barrier counts.
+3. **Spot barriers**: Toggle permanent stairways & narrow (`<1.50 m`) paths alongside reported citizen/photo barriers with **Active & open** vs. **All (incl. resolved)** status, source, and category filters.
+4. **Compare path (advisory)**: Inspect 7 real Bangkok crossings or run a custom A→B stair-avoiding estimate (when running the local server), showing verified vs. unverified share, roadway connectors, and warnings.
 
 ## Files
 
-- `web/index.html`, `web/styles.css`, `web/app.js`: Frontend source built with vanilla HTML/CSS/JS, Leaflet 1.9.4, and Esri World Light Gray Canvas (plus Dark Gray, Satellite, and Street Detail basemaps).
-- `build_dashboard.py`: Combines `app/web/` with the processed 50-district GeoJSONs, infrastructure overlays, summaries, optional AI/CV & validation metrics, and 7 precomputed trip comparisons into `bangkok_accessibility_dashboard.html`, `data/walkable_footways.js`, and `data/obstacles_summary.js`.
+- `web/index.html`, `web/styles.css`, `web/app.js`: Frontend source built with vanilla HTML/CSS/JS, Leaflet 1.9.4, and Esri World Light Gray Canvas (plus Street Detail, Satellite, and Dark Gray basemaps).
+- `build_dashboard.py`: Combines `app/web/` with the processed 50-district GeoJSONs, verified paths, narrow/inaccessible `<1.50 m` barriers, stair barriers, optional AI/CV & validation metrics, and 7 precomputed trip comparisons into `bangkok_accessibility_dashboard.html`, `data/walkable_footways.js`, and `data/obstacles_summary.js`.
 - `bangkok_accessibility_dashboard.html`: Compiled single-page app.
-- `data/walkable_footways.js`: Lazy-loaded citywide footpath layer loaded only when toggled on.
-- `data/obstacles_summary.js`: Compact real-data obstacle summary (Traffy Fondue, CV detections, and/or OSM stair barriers) used before live viewport fetches.
+- `data/walkable_footways.js`: Lazy-loaded unverified footpaths layer loaded only when toggled on.
+- `data/obstacles_summary.js`: Deduplicated, 50-district round-robin real barrier sample used before live viewport fetches (or in static hosting).
 - `server.py`: Local low-RAM HTTP server serving allowlisted static assets and REST endpoints.
 
 ## Multimodal Navigation & Obstacle Avoidance
@@ -39,7 +46,7 @@ python app/server.py --port 8080
 - `GET /api/health` — server readiness, active routing engine, obstacle & places index status, and supported modes.
 - `GET /api/districts?q=<search>&quadrant=<quadrant>` — literal substring search across the 50 scored districts.
 - `GET /api/route?orig=<lat>,<lon>&dest=<lat>,<lon>&mode=all|wheelchair|bicycle|ambulatory&avoid_obstacles=1|0` — live multimodal A* routing with ETA, stairs avoided, evidence breakdown, roadway connector warnings, and grouped turn-by-turn directions.
-- `GET /api/obstacles?bbox=<south>,<west>,<north>,<east>&category=<cat>&source=all|traffy|cv|osm&limit=500` — viewport-filtered obstacles from SQLite (Traffy Fondue & CV detections) combined with OSM stair/narrow barriers fallback.
+- `GET /api/obstacles?bbox=<south>,<west>,<north>,<east>&category=<cat>&source=all|traffy|cv|osm&open_only=0|1&limit=500` — viewport-filtered barriers from SQLite (Traffy Fondue, CV detections, and OSM stair/narrow barriers; matches both `narrow_width` and `narrow_sidewalk`) with optional `open_only=1` filter and deduplicated GeoJSON fallback only when SQLite lacks OSM rows.
 - `GET /api/geocode?q=<query>&limit=10` — offline literal substring search across `bangkok_places_index.json.gz` (or curated landmarks + 50 districts fallback).
 - `GET /api/validation` — serves `experiments/bangkok_validation_metrics.json`, `experiments/cv_training_metrics.json`, and `experiments/traffy_summary.json` when present.
 
