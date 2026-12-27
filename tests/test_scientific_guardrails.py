@@ -823,3 +823,132 @@ class TestBicycleAndObstacleRouting:
         empty_lift = compute_spatial_inference_lift(gpd.GeoDataFrame())
         assert empty_lift["coverage_lift_multiplier"] == 1.0
         assert empty_lift["arterial_coverage_lift_multiplier"] == 1.0
+
+
+class TestExplorerObstaclesAndBundleGuardrails:
+    """Verify narrow category parity, open_only filtering, OSM deduplication, and bundle integrity."""
+
+    def test_query_obstacles_narrow_parity_and_open_only(self, tmp_path) -> None:
+        import sqlite3
+
+        from src.network.multimodal_router import query_obstacles_sqlite, sample_obstacles_summary
+
+        obs_db = tmp_path / "obs_parity.sqlite"
+        conn = sqlite3.connect(obs_db)
+        conn.execute(
+            "CREATE TABLE obstacles(id TEXT PRIMARY KEY, source TEXT, category TEXT, district_name_en TEXT, "
+            "state TEXT, timestamp TEXT, description TEXT, photo_url TEXT, lat REAL, lon REAL, severity REAL, is_open INTEGER)"
+        )
+        conn.executemany(
+            "INSERT INTO obstacles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                ("n1", "osm", "narrow_sidewalk", "Pathum Wan", "mapped_barrier", "", "Narrow footpath", "", 13.73, 100.54, 0.85, 1),
+                ("t_open", "traffy", "vendor_encroachment", "Pathum Wan", "open", "2026-10-01", "Open stall", "", 13.731, 100.541, 0.8, 1),
+                ("t_closed", "traffy", "vendor_encroachment", "Bang Rak", "closed", "2026-09-01", "Resolved stall", "", 13.732, 100.542, 0.8, 0),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+        narrow_res = query_obstacles_sqlite(obs_db, 13.7, 100.5, 13.8, 100.6, category="narrow_width")
+        assert [r["id"] for r in narrow_res] == ["n1"]
+
+        narrow_alias = query_obstacles_sqlite(obs_db, 13.7, 100.5, 13.8, 100.6, category="narrow_sidewalk")
+        assert [r["id"] for r in narrow_alias] == ["n1"]
+
+        open_res = query_obstacles_sqlite(obs_db, 13.7, 100.5, 13.8, 100.6, open_only=True)
+        assert {r["id"] for r in open_res} == {"n1", "t_open"}
+
+        # sample_obstacles_summary must NOT double-count GeoJSON stairs when SQLite already has source='osm'
+        fake_stairs = gpd.GeoDataFrame(
+            [{"feature_id": "s1", "name": "Stair", "ramp": "no", "wheelchair": "no", "geometry": LineString([(100.54, 13.73), (100.541, 13.73)])}],
+            crs="EPSG:4326",
+        )
+        summary = sample_obstacles_summary(sqlite_path=obs_db, bangkok_layers={"stairs": fake_stairs}, limit=10)
+        assert summary["source_counts"]["osm"] == 1
+        assert summary["source_counts"]["total"] == 3
+
+    def test_server_obstacles_open_only_and_no_osm_duplication(self, tmp_path) -> None:
+        import json
+        import socket
+        import sqlite3
+        import threading
+        import urllib.error
+        import urllib.request
+        from functools import partial
+        from http.server import ThreadingHTTPServer
+
+        from app import server as app_server
+
+        obs_db = tmp_path / "obs_api.sqlite"
+        conn = sqlite3.connect(obs_db)
+        conn.execute(
+            "CREATE TABLE obstacles(id TEXT PRIMARY KEY, source TEXT, category TEXT, district_name_en TEXT, "
+            "state TEXT, timestamp TEXT, description TEXT, photo_url TEXT, lat REAL, lon REAL, severity REAL, is_open INTEGER)"
+        )
+        conn.executemany(
+            "INSERT INTO obstacles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                ("o_osm", "osm", "narrow_sidewalk", "Pathum Wan", "mapped_barrier", "", "Narrow", "", 13.73, 100.54, 0.85, 1),
+                ("o_open", "traffy", "vendor_encroachment", "Pathum Wan", "open", "2026-10-01", "Open", "", 13.731, 100.541, 0.8, 1),
+                ("o_closed", "traffy", "vendor_encroachment", "Pathum Wan", "closed", "2026-09-01", "Closed", "", 13.732, 100.542, 0.8, 0),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+        orig_obs_path = app_server._OBSTACLES_SQLITE_PATH
+        orig_osm_cache = app_server._OSM_BARRIERS_CACHE
+        app_server._OBSTACLES_SQLITE_PATH = obs_db
+        app_server._OSM_BARRIERS_CACHE = [
+            {"id": "dup_stair", "source": "osm", "category": "unramped_stairs", "district_name_en": "Pathum Wan",
+             "state": "mapped_barrier", "timestamp": "", "description": "Dup", "photo_url": "",
+             "lat": 13.73, "lon": 100.54, "severity": 0.9, "is_open": True}
+        ]
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        handler = partial(app_server.AccessibilityDashboardHandler, directory=str(app_server.APP_DIR))
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        base = f"http://127.0.0.1:{port}"
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+        def fetch(path: str) -> tuple[int, bytes]:
+            try:
+                with opener.open(base + path, timeout=10) as resp:
+                    return resp.status, resp.read()
+            except urllib.error.HTTPError as err:
+                return err.code, err.read()
+
+        try:
+            assert fetch("/api/obstacles?bbox=13.72,100.53,13.74,100.55&open_only=maybe")[0] == 400
+            code, body = fetch("/api/obstacles?bbox=13.72,100.53,13.74,100.55&open_only=1")
+            assert code == 200
+            data = json.loads(body)
+            ids = {x["id"] for x in data["obstacles"]}
+            assert ids == {"o_osm", "o_open"}
+            assert "dup_stair" not in ids
+            assert data["source_counts"]["osm"] == 1
+        finally:
+            app_server._OBSTACLES_SQLITE_PATH = orig_obs_path
+            app_server._OSM_BARRIERS_CACHE = orig_osm_cache
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_rebuilt_dashboard_html_has_no_unreplaced_tokens_or_stale_copy(self) -> None:
+        import re
+        from pathlib import Path
+
+        html_path = Path(__file__).resolve().parent.parent / "app/bangkok_accessibility_dashboard.html"
+        assert html_path.is_file()
+        html = html_path.read_text(encoding="utf-8")
+        tokens = re.findall(r"__[A-Z0-9_]+__", html)
+        assert not tokens, f"Found unreplaced template tokens: {tokens[:5]}"
+        for stale in ("Only 1.3%", "Nong Chok is lowest at 33", "Awaiting sync"):
+            assert stale not in html, f"Found stale contradictory string in HTML: {stale}"
+        assert "NARROW_BARRIERS_GEOJSON" in html
+        assert "Bangkok Sidewalk Accessibility Explorer" in html
