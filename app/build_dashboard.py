@@ -1,5 +1,5 @@
 """
-Interactive Bangkok-Wide Sidewalk Accessibility Web Application Builder.
+Bangkok Sidewalk Accessibility Explorer Builder.
 
 Assembles modular frontend source files (`app/web/index.html`,
 `app/web/styles.css`, `app/web/app.js`) into a standalone interactive HTML5
@@ -87,12 +87,14 @@ def build_interactive_dashboard_app(
     # 1. District choropleth polygons
     districts_geojson_str = _compact_geojson(gdf_scored_districts, simplify_tol=0.0004)
 
-    # 2. Extract Verified Wheelchair, Bicycle/Shared, and Unmapped Footpath overlays
+    # 2. Extract Verified Wheelchair, Narrow/Inaccessible Barriers, Bicycle/Shared, and Unverified Footpath overlays
     fw = bangkok_layers.get("footways", gpd.GeoDataFrame())
     if not fw.empty and "accessibility_evidence_class" in fw.columns:
         vc_fw = fw[fw["accessibility_evidence_class"] == "verified_wheelchair"][
             ["feature_id", "target_type", "name", "surface", "width_m", "wheelchair", "geometry"]
         ].copy()
+        inacc_cols = [c for c in ["feature_id", "target_type", "name", "surface", "width_m", "wheelchair", "geometry"] if c in fw.columns]
+        inacc_fw = fw[fw["accessibility_evidence_class"] == "inaccessible"][inacc_cols].copy()
         bk_fw = fw[fw["accessibility_evidence_class"] == "bicycle_shared_evidence"][
             ["feature_id", "target_type", "name", "surface", "bicycle", "cycleway", "geometry"]
         ].copy()
@@ -101,10 +103,12 @@ def build_interactive_dashboard_app(
         ].copy()
 
         vc_geojson_str = _compact_geojson(vc_fw, simplify_tol=0.00002)
+        narrow_geojson_str = _compact_geojson(inacc_fw, simplify_tol=0.00003)
         bk_geojson_str = _compact_geojson(bk_fw, simplify_tol=0.00004)
         wk_geojson_str = _compact_geojson(wk_fw, simplify_tol=0.00009)
     else:
         vc_geojson_str = '{"type":"FeatureCollection","features":[]}'
+        narrow_geojson_str = '{"type":"FeatureCollection","features":[]}'
         bk_geojson_str = '{"type":"FeatureCollection","features":[]}'
         wk_geojson_str = '{"type":"FeatureCollection","features":[]}'
 
@@ -157,6 +161,7 @@ def build_interactive_dashboard_app(
         "__JS_BUNDLE__": js_bundle,
         "__DISTRICTS_GEOJSON__": _safe_inline_json_str(districts_geojson_str),
         "__VERIFIED_WC_GEOJSON__": _safe_inline_json_str(vc_geojson_str),
+        "__NARROW_BARRIERS_GEOJSON__": _safe_inline_json_str(narrow_geojson_str),
         "__BIKE_SHARED_GEOJSON__": _safe_inline_json_str(bk_geojson_str),
         "__STAIRS_GEOJSON__": _safe_inline_json_str(st_geojson_str),
         "__CV_GT_GEOJSON__": _safe_inline_json_str(cv_gt_geojson_str),
