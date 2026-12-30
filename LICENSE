@@ -1,4 +1,4 @@
-MIT License (Code) & Open Database License ODbL 1.0 (Geospatial Data)
+MIT License (Code) & Open Data Licenses (Geospatial & Imagery Data)
 
 Copyright (c) 2026 Bangkok Sidewalk Intelligence Team
 
@@ -12,9 +12,18 @@ furnished to do so, subject to the following conditions:
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
-Geospatial data extracted from OpenStreetMap is licensed under the Open Database
-License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/) by the
-OpenStreetMap Foundation and contributors (© OpenStreetMap contributors).
+Third-Party Data Licenses & Terms:
+- Geospatial data extracted from OpenStreetMap is licensed under the Open
+  Database License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/) by
+  the OpenStreetMap Foundation and contributors (© OpenStreetMap contributors).
+- Street-level imagery metadata and derived detections sourced from Mapillary,
+  KartaView, and Panoramax are subject to Creative Commons
+  Attribution-ShareAlike 4.0 International (CC-BY-SA-4.0)
+  (https://creativecommons.org/licenses/by-sa/4.0/) and contributor attribution.
+- Citizen barrier reports from Bangkok Metropolitan Administration (BMA) Traffy
+  Fondue are retrieved via the public Traffy Fondue API
+  (https://publicapi.traffy.in.th/share/teamchadchart/search) and remain subject
+  to BMA / Traffy Fondue public API terms and attribution.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
