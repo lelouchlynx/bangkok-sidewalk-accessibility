@@ -307,24 +307,55 @@ def generate_cv_ground_truth_geodataframe(
     return gpd.GeoDataFrame(records, crs="EPSG:4326")
 
 
+def _is_cv_detection_blocked(det: pd.Series) -> bool:
+    """Return True when a CV detection reports obstacles, blockage, or passable_prob < 0.5."""
+    obs_cnt_raw = pd.to_numeric(det.get("obstacle_count"), errors="coerce")
+    if pd.notna(obs_cnt_raw) and float(obs_cnt_raw) > 0.0:
+        return True
+    obs_list = det.get("obstacles")
+    if isinstance(obs_list, (list, tuple)) and len(obs_list) > 0:
+        return True
+    bw_raw = det.get("blocked_walkway", False)
+    if bw_raw is not None and not (isinstance(bw_raw, float) and np.isnan(bw_raw)):
+        if isinstance(bw_raw, str):
+            if bw_raw.strip().lower() in ("true", "1", "yes"):
+                return True
+        elif bool(bw_raw):
+            return True
+    pass_raw = pd.to_numeric(det.get("passable_prob"), errors="coerce")
+    if pd.notna(pass_raw) and float(pass_raw) < 0.5:
+        return True
+    return False
+
+
 def _apply_real_cv_detections_to_footways(
     fw: gpd.GeoDataFrame,
     gdf_cv_real: gpd.GeoDataFrame,
     snap_tolerance_m: float = 15.0,
 ) -> gpd.GeoDataFrame:
-    """Spatially fuse real CV detections onto footways without masking <1.50m barriers."""
+    """Spatially fuse real CV detections onto footways without masking barriers or bypassing guardrails."""
     if fw.empty or gdf_cv_real.empty:
         return fw
 
     out = fw.copy()
     if "has_curb_ramp" not in out.columns:
         out["has_curb_ramp"] = False
+    if "curb_ramp_node_count" not in out.columns:
+        out["curb_ramp_node_count"] = out["has_curb_ramp"].fillna(False).astype(bool).astype(int)
+    else:
+        existing_cnt = pd.to_numeric(out["curb_ramp_node_count"], errors="coerce")
+        fallback_cnt = out["has_curb_ramp"].fillna(False).astype(bool).astype(int)
+        out["curb_ramp_node_count"] = existing_cnt.fillna(fallback_cnt).astype(int)
     if "cv_curb_ramp" not in out.columns:
         out["cv_curb_ramp"] = False
     if "cv_tactile_detected" not in out.columns:
         out["cv_tactile_detected"] = False
     if "cv_verified" not in out.columns:
         out["cv_verified"] = False
+    if "cv_obstacle_blocked" not in out.columns:
+        out["cv_obstacle_blocked"] = False
+    else:
+        out["cv_obstacle_blocked"] = out["cv_obstacle_blocked"].fillna(False).astype(bool)
     if "tactile_paving" not in out.columns:
         out["tactile_paving"] = "unknown"
     if "width_m" not in out.columns:
@@ -348,44 +379,67 @@ def _apply_real_cv_detections_to_footways(
     if len(way_idx) == 0:
         return out
 
-    col_ramp = out.columns.get_loc("has_curb_ramp")
+    col_ramp_cnt = out.columns.get_loc("curb_ramp_node_count")
     col_cv_ramp = out.columns.get_loc("cv_curb_ramp")
     col_cv_tact = out.columns.get_loc("cv_tactile_detected")
     col_cv_ver = out.columns.get_loc("cv_verified")
+    col_cv_obs_blk = out.columns.get_loc("cv_obstacle_blocked")
     col_tact = out.columns.get_loc("tactile_paving")
-    col_kerb = out.columns.get_loc("kerb")
     col_w = out.columns.get_loc("width_m")
     col_ws = out.columns.get_loc("width_status")
     col_src = out.columns.get_loc("wheelchair_evidence_source")
+    col_traffy_open = out.columns.get_loc("traffy_open_count") if "traffy_open_count" in out.columns else None
 
     for w_i, p_i in zip(way_idx.tolist(), pt_idx.tolist()):
         det = cv_utm.iloc[p_i]
         out.iloc[w_i, col_cv_ver] = True
 
+        # Gate positive CV attributes when detection shows obstacles/low passability,
+        # while STILL recording narrow (<1.50m) CV widths as regulatory barriers.
+        cv_blocked = _is_cv_detection_blocked(det)
+        if cv_blocked:
+            out.iloc[w_i, col_cv_obs_blk] = True
+
+        # Also block positive CV promotion when segment has active open Traffy tickets
+        traffy_open_val = 0.0
+        if col_traffy_open is not None:
+            raw_to = pd.to_numeric(out.iloc[w_i, col_traffy_open], errors="coerce")
+            traffy_open_val = float(raw_to) if pd.notna(raw_to) else 0.0
+        segment_has_open_traffy = traffy_open_val > 0.0
+
         has_ramp = bool(det.get("has_curb_ramp", False))
-        if has_ramp:
-            out.iloc[w_i, col_ramp] = True
+        if has_ramp and not segment_has_open_traffy and not cv_blocked:
+            # Never overwrite kerb='lowered' or OSM has_curb_ramp from a single CV point;
+            # set cv_curb_ramp and increment curb_ramp_node_count so rules.py enforces
+            # the 300m/250m locality guardrail identically to OSM curb nodes.
             out.iloc[w_i, col_cv_ramp] = True
-            curr_kerb = str(out.iloc[w_i, col_kerb]).strip().lower()
-            if curr_kerb in ("unknown", "", "none", "nan"):
-                out.iloc[w_i, col_kerb] = "lowered"
+            out.iloc[w_i, col_ramp_cnt] = int(out.iloc[w_i, col_ramp_cnt]) + 1
 
         tact_val = str(det.get("tactile_paving", "unknown")).strip().lower()
-        if tact_val in ("yes", "true", "1", "detected"):
+        if tact_val in ("yes", "true", "1", "detected") and not cv_blocked:
             out.iloc[w_i, col_cv_tact] = True
             curr_tact = str(out.iloc[w_i, col_tact]).strip().lower()
             if curr_tact in ("unknown", "", "none", "nan"):
                 out.iloc[w_i, col_tact] = "yes"
 
-        # Fill width ONLY when missing/unknown; tag explicitly as cv_measured (never faking OSM 'measured')
+        # Fill width ONLY when missing/unknown; tag explicitly as cv_measured (never faking OSM 'measured').
+        # Always allow narrow (<1.50m) CV barrier measurements even when blocked or with open Traffy,
+        # while blocking positive (>=1.50m) width promotion.
         est_w = pd.to_numeric(det.get("estimated_width_m"), errors="coerce")
         curr_w = out.iloc[w_i, col_w]
         if (curr_w is None or pd.isna(curr_w)) and pd.notna(est_w) and float(est_w) > 0.0:
-            out.iloc[w_i, col_w] = round(float(est_w), 3)
-            out.iloc[w_i, col_ws] = "cv_measured"
-            if str(out.iloc[w_i, col_src]) != "ground_truth_audit":
-                out.iloc[w_i, col_src] = "cv_detection"
-        elif has_ramp and str(out.iloc[w_i, col_src]) not in ("ground_truth_audit", "osm_explicit"):
+            est_w_f = float(est_w)
+            if (not segment_has_open_traffy and not cv_blocked) or (est_w_f < MIN_UNOBSTRUCTED_WIDTH_M):
+                out.iloc[w_i, col_w] = round(est_w_f, 3)
+                out.iloc[w_i, col_ws] = "cv_measured"
+                if str(out.iloc[w_i, col_src]) != "ground_truth_audit":
+                    out.iloc[w_i, col_src] = "cv_detection"
+        elif (
+            has_ramp
+            and not segment_has_open_traffy
+            and not cv_blocked
+            and str(out.iloc[w_i, col_src]) not in ("ground_truth_audit", "osm_explicit")
+        ):
             out.iloc[w_i, col_src] = "cv_detection"
 
     return out
@@ -478,7 +532,22 @@ def fuse_cv_and_ground_truth_with_layers(
                 rd.at[idx, "sidewalk_exists"] = gt["sidewalk_exists"]
                 rd.at[idx, "sidewalk_evidence"] = "ground_truth_audit"
 
-    # 3a. Auto-fuse real CV detections when present on disk
+    # 3a. Auto-fuse real Traffy Fondue obstacles BEFORE CV fusion and rule evaluation
+    # (keeps osm_explicit and ground_truth_audit untouched while blocking CV-only promotion
+    # on segments with active open complaints)
+    resolved_traffy = _resolve_first_existing(traffy_obstacles_path, DEFAULT_TRAFFY_OBSTACLES_PATHS, auto_discover_artifacts)
+    if resolved_traffy is not None:
+        gdf_traffy = load_traffy_obstacles(resolved_traffy)
+        if not gdf_traffy.empty:
+            if not fw.empty:
+                fw = snap_traffy_to_segments(gdf_traffy, fw, max_dist_m=traffy_snap_distance_m)
+            if not rd.empty:
+                rd = snap_traffy_to_segments(gdf_traffy, rd, max_dist_m=traffy_snap_distance_m)
+            if not cmb.empty:
+                cmb = snap_traffy_to_segments(gdf_traffy, cmb, max_dist_m=traffy_snap_distance_m)
+            logger.info("Fused %d real Traffy Fondue obstacles from %s (OSM explicit wheelchair tags preserved).", len(gdf_traffy), resolved_traffy)
+
+    # 3b. Auto-fuse real CV detections when present on disk
     resolved_cv = _resolve_first_existing(cv_detections_path, DEFAULT_CV_DETECTIONS_PATHS, auto_discover_artifacts)
     if not fw.empty and resolved_cv is not None:
         gdf_cv_real = load_real_cv_detections(resolved_cv)
@@ -486,7 +555,7 @@ def fuse_cv_and_ground_truth_with_layers(
             fw = _apply_real_cv_detections_to_footways(fw, gdf_cv_real, snap_tolerance_m=snap_tolerance_m)
             logger.info("Fused %d real CV detections from %s into footways.", len(gdf_cv_real), resolved_cv)
 
-    # 3b. Spatially Fuse Prototype CV Detections into Footways (only when explicitly enabled)
+    # 3c. Spatially Fuse Prototype CV Detections into Footways (only when explicitly enabled)
     if not fw.empty:
         if enable_prototype_cv and CV_DETECTIONS_CATALOG:
             cv_pts = [
@@ -502,7 +571,11 @@ def fuse_cv_and_ground_truth_with_layers(
             for w_i, p_i in zip(way_idx, pt_idx):
                 cv_item = gdf_cv.iloc[p_i]
                 has_ramp = any(d["class_name"] == "curb_ramp" and d["confidence"] >= 0.85 for d in cv_item["detections"])
-                if has_ramp:
+                has_open_traffy = False
+                if "traffy_open_count" in fw.columns:
+                    raw_to = pd.to_numeric(fw.iloc[w_i]["traffy_open_count"], errors="coerce")
+                    has_open_traffy = pd.notna(raw_to) and float(raw_to) > 0.0
+                if has_ramp and not has_open_traffy:
                     fw.iloc[w_i, fw.columns.get_loc("has_curb_ramp")] = True
                     curr_kerb = str(fw.iloc[w_i].get("kerb", "unknown")).lower()
                     if curr_kerb in ("unknown", "", "none"):
@@ -520,26 +593,14 @@ def fuse_cv_and_ground_truth_with_layers(
                 eff_w = fw.iloc[w_i]["width_m"]
                 width_ok = eff_w is None or pd.isna(eff_w) or float(eff_w) >= MIN_UNOBSTRUCTED_WIDTH_M
 
-                if curr_class == "walkable_unverified" and smooth and has_ramp and target_type != "stairs" and width_ok:
+                if curr_class == "walkable_unverified" and smooth and has_ramp and not has_open_traffy and target_type != "stairs" and width_ok:
                     fw.iloc[w_i, fw.columns.get_loc("accessibility_evidence_class")] = "verified_wheelchair"
                     fw.iloc[w_i, fw.columns.get_loc("wheelchair")] = "yes"
                     fw.iloc[w_i, fw.columns.get_loc("wheelchair_evidence_source")] = "cv_detection"
 
-        # Re-apply unified rules across all footways so < 1.50m widths (OSM or CV) become barriers
+        # Re-apply unified rules across all footways after Traffy snapping and CV fusion
+        # so < 1.50m widths become barriers and CV-only promotions obey active-obstacle & locality guardrails
         fw = apply_rules_to_footways(fw)
-
-    # 3c. Auto-fuse real Traffy Fondue obstacles (preserves explicit OSM wheelchair=yes)
-    resolved_traffy = _resolve_first_existing(traffy_obstacles_path, DEFAULT_TRAFFY_OBSTACLES_PATHS, auto_discover_artifacts)
-    if resolved_traffy is not None:
-        gdf_traffy = load_traffy_obstacles(resolved_traffy)
-        if not gdf_traffy.empty:
-            if not fw.empty:
-                fw = snap_traffy_to_segments(gdf_traffy, fw, max_dist_m=traffy_snap_distance_m)
-            if not rd.empty:
-                rd = snap_traffy_to_segments(gdf_traffy, rd, max_dist_m=traffy_snap_distance_m)
-            if not cmb.empty:
-                cmb = snap_traffy_to_segments(gdf_traffy, cmb, max_dist_m=traffy_snap_distance_m)
-            logger.info("Fused %d real Traffy Fondue obstacles from %s (OSM explicit wheelchair tags preserved).", len(gdf_traffy), resolved_traffy)
 
     # 3d. Auto-attach ML OSM tag enrichment strictly as separate `ml_*` columns
     resolved_enrich = _resolve_first_existing(osm_enrichment_path, DEFAULT_OSM_ENRICHMENT_PATHS, auto_discover_artifacts)
