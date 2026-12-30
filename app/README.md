@@ -22,13 +22,13 @@ This folder holds the frontend source, static bundle builder, and local server f
 
 ## Multimodal Navigation & Obstacle Avoidance
 
-`src/network/multimodal_router.py` (`BangkokMultimodalRouter`) powers low-memory (< 600 MB RSS) all-Bangkok A* routing with strict mode separation across **424,560 nodes and 510,861 edges** (built from **218,136 roads/streets/sois**, **23,256 footways/paths/cycleways**, **2,656 stairs**, and **77 elevators**; **97.5% wheelchair LCC**, **98.4% bicycle LCC**, **54,446 edges snapped to real Traffy Fondue obstacles**), paired with **45,673 indexed real obstacles** (`39,226` Traffy Fondue + `3,251` CV + `2,653` OSM stairs + `543` OSM narrow `<1.50 m`) and **4,518 offline geocode places**:
-1. Primary fast path: compact Colab-compiled SQLite graph (`data/processed/network/bangkok_multimodal_graph.sqlite`) with on-demand edge geometry/metadata lookup.
+`src/network/multimodal_router.py` (`BangkokMultimodalRouter`) powers low-memory (< 600 MB RSS) all-Bangkok A* routing with strict mode separation across **424,560 nodes and 510,861 edges** (built from **218,136 bbox road ways / 211,098 district-joined road segments**, **23,256 bbox footways/paths/cycleways / 23,245 district-joined**, **2,656 stairs**, and **77 elevators**; `25,043` unsafe arterial `is_road_conn=1` edges blocked for wheelchair mode, `12,799` `tertiary` connectors penalized `2.5×` with warnings, `28,584` resolved-only SQLite `obs_sev <= 0.45` edges zeroed, and `O(1)` per-mode connected-component skipping), paired with **45,673 indexed real obstacles** (`39,226` Traffy Fondue + `3,251` CV + `3,196` OSM stair/narrow barriers) and **4,518 offline geocode places**:
+1. Primary fast path: compact precompiled SQLite graph (`data/processed/network/bangkok_multimodal_graph.sqlite`; built offline via external Colab Stage C1–C6 pipeline not checked into this repo) with on-demand edge geometry/metadata lookup.
 2. Secondary check: compact NumPy archive (`data/processed/network/bangkok_routing_compact.npz`).
 3. Fallback: existing NetworkX GeoJSON (`data/processed/osm/bangkok/bangkok_pedestrian_network_combined.geojson`).
 
 Routing modes:
-- **Wheelchair**: Excludes un-ramped stairs, `<1.50m` narrow ways, `inaccessible` barriers, dedicated `cycleway`s, and `motorway`/`trunk` roads (4.2 km/h ETA).
+- **Wheelchair**: Excludes un-ramped stairs, `<1.50m` narrow ways, `inaccessible` barriers, dedicated `cycleway`s, and unsafe arterial road connectors (`motorway`/`trunk`/`primary`/`secondary`/`track` with `is_road_conn=1`, `25,043` edges blocked); penalizes `tertiary`/`tertiary_link` `is_road_conn=1` (`2.5×`, with turn-by-turn warning) and active Traffy/CV barriers (zeroing `28,584` resolved-only SQLite edges with `obs_sev <= 0.45`); 4.2 km/h ETA.
 - **Bicycle**: Allows dedicated `cycleway`s, bike-shared paths, `ramp:bicycle=yes` stair channels, and non-motorway roads; excludes `motorway`/`motorway_link`, `bicycle=no`, and un-ramped non-bike stairs (15.0 km/h ETA).
 - **Ambulatory**: Full walkable pedestrian network including stairs (4.8 km/h ETA).
 
