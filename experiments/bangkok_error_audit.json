@@ -1,8 +1,20 @@
 {
-  "attribute_missingness_pct": {
-    "footway_width_unknown_pct": 95.18,
+  "raw_osm_missingness_pct": {
+    "footway_width_unknown_pct": 97.96,
     "footway_surface_unknown_pct": 68.54,
-    "footway_wheelchair_unknown_pct": 99.75,
+    "footway_wheelchair_unknown_pct": 99.76,
+    "crossing_kerb_unknown_pct": 99.82,
+    "crossing_signals_unknown_pct": 95.48,
+    "crossing_tactile_unknown_pct": 99.59,
+    "stairs_ramp_unknown_pct": 89.31,
+    "stairs_handrail_unknown_pct": 78.88,
+    "road_sidewalk_unknown_pct": 90.8,
+    "arterial_road_sidewalk_unknown_pct": 50.02
+  },
+  "attribute_missingness_pct": {
+    "footway_width_unknown_pct": 97.96,
+    "footway_surface_unknown_pct": 68.54,
+    "footway_wheelchair_unknown_pct": 99.76,
     "crossing_kerb_unknown_pct": 99.82,
     "crossing_signals_unknown_pct": 95.48,
     "crossing_tactile_unknown_pct": 99.59,
@@ -12,21 +24,70 @@
     "arterial_road_sidewalk_unknown_pct": 50.02
   },
   "post_fusion_coverage": {
-    "raw_osm_width_measured_count": 476,
-    "raw_osm_width_measured_pct": 2.05,
+    "raw_osm_width_measured_count": 474,
+    "raw_osm_width_measured_pct": 2.04,
+    "raw_osm_width_unknown_pct": 97.96,
+    "field_audit_width_measured_count": 2,
+    "field_audit_width_measured_pct": 0.01,
     "cv_width_measured_count": 646,
     "cv_width_measured_pct": 2.78,
+    "cv_width_narrow_barrier_count": 630,
+    "cv_width_compliant_unblocked_count": 16,
     "total_observed_width_count": 1122,
     "total_observed_width_pct": 4.82,
+    "post_cv_width_unknown_count": 22134,
+    "post_cv_width_unknown_pct": 95.18,
     "ml_predicted_width_count": 0,
     "ml_predicted_width_pct": 0.0,
     "ml_curb_ramp_prob_count": 0,
     "ml_tactile_paving_prob_count": 0,
+    "ml_enrichment_artifact_rows": 23256,
     "cv_verified_footways_count": 2473,
+    "cv_matched_footways_count": 2473,
+    "cv_promoted_verified_wheelchair_count": 4,
+    "cv_promoted_verified_wheelchair_km": 0.18,
+    "cv_curb_ramp_applied_count": 16,
+    "cv_tactile_applied_count": 3,
     "cv_obstacle_blocked_count": 2315,
     "cv_blocked_by_active_obstacle_count": 2,
     "traffy_tagged_footways_count": 8247,
-    "audit_note": "Raw OSM missingness percentages remain untouched in attribute_missingness_pct. CV-measured widths are recorded as width_status='cv_measured', and ML-imputed estimates are tracked strictly in separate ml_* columns (never faking width_status='measured')."
+    "road_stats_source": "geofabrik_pbf_spatial_inference_lift",
+    "audit_note": "raw_osm_missingness_pct (and attribute_missingness_pct) exclude post-OSM CV and field-audit overrides. Road sidewalk unknown rates reflect post-parallel-footway spatial inference on OSM centerlines. CV-measured widths carry width_status='cv_measured', and LightGBM ml_* predictions stay strictly in separate advisory columns (never overwriting osm_explicit or measured values)."
+  },
+  "cv_statistics_reconciliation": {
+    "street_photos_evaluated_total": 3951,
+    "street_photos_by_source": {
+      "traffy_before": 2912,
+      "traffy_after": 897,
+      "kartaview": 115,
+      "panoramax": 27
+    },
+    "sqlite_cv_obstacle_records_total": 3251,
+    "sqlite_cv_active_open_count": 2628,
+    "sqlite_cv_traffy_after_resolved_count": 623,
+    "cv_matched_footways_count": 2473,
+    "cv_obstacle_flagged_footways_count": 2315,
+    "pre_guardrail_raw_cv_width_candidates": 1420,
+    "pre_guardrail_raw_cv_curb_ramp_candidates": 778,
+    "pre_guardrail_raw_cv_tactile_candidates": 172,
+    "post_guardrail_cv_width_applied_count": 646,
+    "post_guardrail_cv_width_narrow_barrier_count": 630,
+    "post_guardrail_cv_width_compliant_unblocked_count": 16,
+    "post_guardrail_cv_curb_ramp_count": 16,
+    "post_guardrail_cv_tactile_count": 3,
+    "cv_rule_blocked_by_active_obstacle_count": 2,
+    "cv_narrow_inaccessible_enforced_count": 629,
+    "cv_promoted_verified_wheelchair_count": 4,
+    "cv_promoted_verified_wheelchair_km": 0.18,
+    "definitions": {
+      "street_photos_evaluated_total": "Geo-tagged Bangkok photos evaluated by MobileNetV3-Large in bangkok_cv_detections.geojson.gz.",
+      "sqlite_cv_obstacle_records_total": "Obstacle records extracted into SQLite (active detections plus traffy_after post-fix photos normalized to resolved).",
+      "cv_matched_footways_count": "Footway segments spatially matched within 20 m of CV imagery (legacy key: cv_verified_footways_count). Does NOT mean wheelchair-certified.",
+      "cv_obstacle_flagged_footways_count": "CV-matched footways where imagery detected an obstacle or passable_prob < 0.5, blocking positive wheelchair promotion.",
+      "pre_guardrail_raw_cv_width_candidates": "Pre-guardrail CV estimates referenced by LightGBM tag enrichment prior to active-obstacle and open-Traffy gating.",
+      "post_guardrail_cv_width_applied_count": "CV width measurements retained after obstacle/Traffy gating (narrow <1.50 m barriers are always retained; >=1.50 m only when unblocked).",
+      "cv_promoted_verified_wheelchair_count": "Footways certified verified_wheelchair solely from unblocked CV evidence (0 active open Traffy conflicts)."
+    }
   },
   "bicycle_vs_wheelchair_divergence": {
     "verified_wheelchair_footways": 323,
@@ -127,5 +188,5 @@
   ],
   "total_open_traffy_unique": 10338,
   "mean_wheelchair_lcc_ratio": 0.0917,
-  "accessibility_confidence_pearson_r": 0.5577
+  "accessibility_confidence_pearson_r": 0.5284
 }
