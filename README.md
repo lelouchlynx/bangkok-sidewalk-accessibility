@@ -1,11 +1,12 @@
 # Bangkok Sidewalk Accessibility Explorer
 
-An interactive decision-support tool helping wheelchair users, caregivers, advocates, and urban planners understand sidewalk conditions, spot mapped and citizen-reported barriers, and make more informed travel decisions across all 50 Bangkok districts.
+**Know the sidewalk before you go.**
 
-**[Live Explorer](https://lelouchlynx.github.io/bangkok-sidewalk-accessibility/)** · [App & API Guide](app/README.md) · [Empirical Results](reports/results/model_results.md) · [Error Analysis](reports/error_analysis/error_analysis.md) · [Street View Audit](reports/recall_and_streetview_audit_breakthrough.md) · [Models](models/README.md)
+A map-based explorer that shows wheelchair users, caregivers, and city planners where Bangkok's sidewalks are verified, where nobody knows, and where people have reported barriers. It covers all 50 districts.
 
-> [!IMPORTANT]
-> **Decision support, not a route guarantee.** Across Bangkok's OpenStreetMap data, **97.96%** of raw mapped footpaths lack width tags and **99.82%** of crossings lack curb-ramp tags — and our 180-point automated visual pseudo-audit (`Qwen/Qwen2.5-VL-7B-Instruct`: **128** street+aerial, **52** aerial-only) found **0 TP / 30 FP** (`precision = 0.0`) on verified footways, with utility poles/trees (**103** sites) and parked vehicles (**59** sites) blocking clearance even on mapped paths. Use this explorer to anticipate barriers and compare options, never as a guarantee that a path is passable.
+**[Open the Live Explorer →](https://lelouchlynx.github.io/bangkok-sidewalk-accessibility/)**
+
+[App & API Guide](app/README.md) · [Empirical Results](reports/results/model_results.md) · [Error Analysis](reports/error_analysis/error_analysis.md) · [Street View Audit](reports/recall_and_streetview_audit_breakthrough.md) · [Models](models/README.md)
 
 <p align="center">
   <img src="reports/figures/bangkok_portfolio_hero.png" alt="Bangkok Sidewalk Accessibility Explorer — 50-district overview and verified metrics" width="100%" />
@@ -13,9 +14,28 @@ An interactive decision-support tool helping wheelchair users, caregivers, advoc
 
 ---
 
-## How the Explorer Works
+## Why It Exists
 
-Built with a desktop split-pane workbench and responsive tablet/mobile views around a clear four-step flow:
+Bangkok's map data can't answer the question *"Can I get there in a wheelchair?"* About **98%** of mapped footpaths have no recorded width, and **99.8%** of crossings don't say whether they have a curb ramp. Most routing tools fill those gaps silently.
+
+The Explorer shows the gaps instead. It combines **OpenStreetMap**, **39,226 Traffy Fondue citizen reports**, and **street-photo computer vision**, and labels every piece of evidence as **Measured**, **Inferred**, **Reported**, or **Unknown**. That way you can see how much is actually known about a street before you rely on it.
+
+## Who It's For
+
+| Audience | Use it to |
+| :--- | :--- |
+| **Wheelchair users & caregivers** | Check an area's sidewalks and open barrier reports before a trip, and compare stair-avoiding options. |
+| **Accessibility advocates** | Find documented barriers and unresolved citizen complaints, district by district. |
+| **Urban planners & researchers** | Compare district condition scores with map coverage, and find places where missing data hides real deficits. |
+
+> [!IMPORTANT]
+> **Decision support, not a navigation app.** Use the Explorer to anticipate barriers and compare options. Don't treat it as proof that a path is passable. In our 180-point visual pseudo-audit (`Qwen/Qwen2.5-VL-7B-Instruct`: **128** street+aerial, **52** aerial-only), paths marked as verified footways still scored **0 TP / 30 FP** (`precision = 0.0`). Utility poles and trees (**103** sites) and parked vehicles (**59** sites) blocked clearance even on mapped paths. Always confirm conditions on the ground.
+
+---
+
+## How It Works
+
+The Explorer has a split-pane layout on desktop and responsive tablet and mobile views. It follows four steps:
 
 1. **Explore an area** — Search all 50 Bangkok districts (English or Thai), BTS/MRT stations, or neighborhoods, or jump straight to key hubs (`Siam & Lumphini`, `Silom`, `Yaowarat`, `Asok`, `Victory Monument`, `Bang Wa`).
 2. **Understand sidewalk conditions** — Inspect each district's **Area Condition Score (`0–100`)** paired side-by-side with **Map Data Coverage (`0–100%`)**, a plain-language takeaway, verified vs. unverified path lengths, and barrier counts. Districts under `45%` coverage carry an explicit sparse-data caution so missing map records are never misread as missing sidewalks.
@@ -29,7 +49,7 @@ Built with a desktop split-pane workbench and responsive tablet/mobile views aro
 
 ---
 
-## Verified Real-Data & Modeling Summary
+## Under the Hood: Data & Models
 
 - **All-Bangkok OSM Coverage:** **50 / 50 districts** (`1,567.39 km²`) — `218,136` bbox road ways (`28,423.1 km`; `211,098` polygon-joined district `road_segments`), `23,256` bbox footways/paths/cycleways (`3,056.8 km`; `23,245` polygon-joined inside the 50 Khet boundaries, Δ=11 perimeter ways), `2,656` stairs, `17,673` crossing nodes, `9,606` barrier/curb nodes, and `77` elevators.
 - **Traffy Fondue Citizen Reports:** **`39,226` real Bangkok reports** across 50/50 districts (`10,338` unique open, `28,888` resolved, `2022-01-17` to `2026-12-26`, 8 Thai/English categories) plus **`45,673` deduplicated indexed barriers** in SQLite (`39,226` Traffy + `3,251` CV + `3,196` OSM stair/narrow barriers).
@@ -67,7 +87,7 @@ Built with a desktop split-pane workbench and responsive tablet/mobile views aro
   - **Active Traffy overlap disclosure:** While `0` CV-promoted segments have open Traffy reports, **`72` non-CV `verified_wheelchair` segments** still carry `traffy_open_count > 0` (`33` `node_curb_propagation`, `25` `osm_inferred_pedestrian_street`, `7` `regulatory_width_and_surface`, `5` `osm_explicit`, `2` `ground_truth_audit`) and are flagged on map tooltips.
   - **Reconciled CV Funnel & Raw vs. Post-CV Width Coverage:** Raw OSM width missingness stays untouched at **`97.96%`** (`474 / 23,256` raw OSM measured). Post-CV & audit observed width reaches **`1,122` (`4.82%`: `474` OSM + `2` field audit + `646` guarded CV; `95.18%` still unknown)**. Across CV stages: `3,951` photos evaluated → `3,251` SQLite CV records (`2,628` active open + `623` `traffy_after` resolved) & `2,473` CV-matched footways (legacy `cv_verified`; `2,315` obstacle-flagged) → `646` guarded CV widths (`630` `<1.50 m` narrow barriers + `16` `≥1.50 m` unblocked, vs. `1,420` pre-guardrail raw candidates) → **`4` segments (`0.18 km`)** CV wheelchair-certified. Pedestrian width compliance uses strictly matched domains: OSM/audit **`182 / 279` (`65.23%`)**, CV **`16 / 622` (`2.57%`)**, unknown **`20,557`**.
 - **Why even OSM-verified paths fail on the ground:** In the same weak VLM pseudo-audit that scored **`0 TP / 30 FP`** on verified footways (`128` street+aerial, `52` aerial-only), utility poles/trees (`103` sites) and parked vehicles (`59` sites) were frequently flagged, illustrating why combining OSM + real Traffy complaints + obstacle-gated street-photo checks — plus human field confirmation — is essential for honest travel planning.
-- **Reproducibility note:** Core geospatial, scoring, routing, API, and dashboard code are fully reproducible locally (`pytest`: 82+ tests). Note that Colab Stage C1–C6 GPU training/graph-compile scripts used to produce the cached `models/*`, `data/processed/cv/*`, and `data/processed/network/bangkok_multimodal_graph.sqlite` artifacts are not currently checked into this repository; `pyarrow` is declared in `pyproject.toml`/`requirements.txt` for loading `bangkok_osm_tag_enrichment.parquet`.
+- **Reproducibility note:** Core geospatial, scoring, routing, API, and dashboard code are fully reproducible locally (`pytest`: 82 tests). Note that Colab Stage C1–C6 GPU training/graph-compile scripts used to produce the cached `models/*`, `data/processed/cv/*`, and `data/processed/network/bangkok_multimodal_graph.sqlite` artifacts are not currently checked into this repository; `pyarrow` is declared in `pyproject.toml`/`requirements.txt` for loading `bangkok_osm_tag_enrichment.parquet`.
 
 <p align="center">
   <img src="reports/figures/bangkok_50_districts_choropleth.png" alt="Bangkok 50-district Area Condition Score and Map Data Coverage overview" width="49%" />
@@ -106,7 +126,7 @@ python app/server.py --port 8080
 # 2. Rebuild the standalone Explorer bundle from cached outputs
 python app/build_dashboard.py
 
-# 3. Run the full test & scientific guardrail suite (73 tests)
+# 3. Run the full test & scientific guardrail suite (82 tests)
 pytest tests/ -v
 
 # 4. Re-run the citywide processing pipeline using cached raw OSM data
@@ -122,7 +142,7 @@ scripts/        # End-to-end OSM extraction and 50-district pipeline runners
 experiments/    # Verified metrics JSON/CSV summaries and 180-point validation sheet
 models/         # Trained MobileNetV3-Large weights (.pt + .onnx) and model card
 reports/        # Empirical results, error analysis, Street View audit, and diagnostic figures
-tests/          # 73 unit, integration, API security, and scientific guardrail tests
+tests/          # 82 unit, integration, API security, and scientific guardrail tests
 ```
 
 ---
