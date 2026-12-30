@@ -117,10 +117,21 @@ def analyze_bangkok_data_gaps_and_errors(
             if "traffy_obstacle_count" in fw.columns
             else 0
         )
+        cv_obs_blocked_count = (
+            int(fw["cv_obstacle_blocked"].fillna(False).astype(bool).sum())
+            if "cv_obstacle_blocked" in fw.columns
+            else 0
+        )
+        cv_blocked_by_active_obs_count = (
+            int((fw["tier_reason"] == "cv_blocked_by_active_obstacle").sum())
+            if "tier_reason" in fw.columns
+            else 0
+        )
     else:
         raw_osm_width_measured = cv_width_measured = 0
         ml_width_count = ml_curb_count = ml_tactile_count = 0
         cv_verified_count = traffy_tagged_count = 0
+        cv_obs_blocked_count = cv_blocked_by_active_obs_count = 0
 
     total_observed_width = raw_osm_width_measured + cv_width_measured
     post_fusion_coverage = {
@@ -135,6 +146,8 @@ def analyze_bangkok_data_gaps_and_errors(
         "ml_curb_ramp_prob_count": ml_curb_count,
         "ml_tactile_paving_prob_count": ml_tactile_count,
         "cv_verified_footways_count": cv_verified_count,
+        "cv_obstacle_blocked_count": cv_obs_blocked_count,
+        "cv_blocked_by_active_obstacle_count": cv_blocked_by_active_obs_count,
         "traffy_tagged_footways_count": traffy_tagged_count,
         "audit_note": (
             "Raw OSM missingness percentages remain untouched in attribute_missingness_pct. "
@@ -159,10 +172,36 @@ def analyze_bangkok_data_gaps_and_errors(
         else []
     )
 
-    return {
+    dist_fw_sum = int(gdf_scored_districts["footway_segments"].sum()) if (not gdf_scored_districts.empty and "footway_segments" in gdf_scored_districts.columns) else len(fw)
+    boundary_note = (
+        f"Bbox-extracted footways layer has {len(fw)} segments vs {dist_fw_sum} joined inside the "
+        f"50 Bangkok administrative district polygons (delta={len(fw) - dist_fw_sum}). "
+        "District aggregates exclude perimeter features outside official 50-Khet boundaries."
+    )
+
+    result: Dict[str, Any] = {
         "attribute_missingness_pct": missingness,
         "post_fusion_coverage": post_fusion_coverage,
         "bicycle_vs_wheelchair_divergence": divergence_audit,
         "topological_and_vertical_layer_risks": topological_risks,
+        "boundary_note": boundary_note,
         "lowest_confidence_districts": low_confidence_districts,
     }
+    if not gdf_scored_districts.empty and "traffy_open_unique_count" in gdf_scored_districts.columns:
+        result["total_open_traffy_unique"] = int(
+            pd.to_numeric(gdf_scored_districts["traffy_open_unique_count"], errors="coerce").fillna(0).sum()
+        )
+    if not gdf_scored_districts.empty and "wheelchair_lcc_ratio" in gdf_scored_districts.columns:
+        wc_lcc_s = pd.to_numeric(gdf_scored_districts["wheelchair_lcc_ratio"], errors="coerce")
+        if wc_lcc_s.notna().any():
+            result["mean_wheelchair_lcc_ratio"] = round(float(wc_lcc_s.mean()), 4)
+    if not gdf_scored_districts.empty and "data_confidence_score" in gdf_scored_districts.columns:
+        sc_col = (
+            "wheelchair_accessibility_score"
+            if "wheelchair_accessibility_score" in gdf_scored_districts.columns
+            else "accessibility_score"
+        )
+        if sc_col in gdf_scored_districts.columns and len(gdf_scored_districts) >= 2:
+            pr = gdf_scored_districts[sc_col].corr(gdf_scored_districts["data_confidence_score"])
+            result["accessibility_confidence_pearson_r"] = 0.0 if pd.isna(pr) else round(float(pr), 4)
+    return result
