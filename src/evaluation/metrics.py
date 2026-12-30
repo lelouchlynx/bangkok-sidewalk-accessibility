@@ -195,6 +195,7 @@ def compute_citywide_evaluation_summary(
     # Evidence source breakdown for verified_wheelchair segments
     verified_source_km: Dict[str, float] = {}
     narrow_barriers_cnt = 0
+    cv_blocked_by_obs_cnt = 0
     if not fw.empty:
         fw_utm = fw.to_crs("EPSG:32647") if fw.crs else fw
         fw_len_km = fw_utm.geometry.length / 1000.0
@@ -205,6 +206,16 @@ def compute_citywide_evaluation_summary(
                 verified_source_km[str(src_name)] = round(float(grp.sum()), 2)
         w_vals = pd.to_numeric(fw.get("width_m"), errors="coerce")
         narrow_barriers_cnt = int((w_vals < 1.50).sum())
+        if "tier_reason" in fw.columns:
+            cv_blocked_by_obs_cnt = int((fw["tier_reason"] == "cv_blocked_by_active_obstacle").sum())
+
+    dist_fw_sum = int(gdf_scored_districts["footway_segments"].sum()) if "footway_segments" in gdf_scored_districts.columns else len(fw)
+    fw_bbox_delta = len(fw) - dist_fw_sum
+    boundary_note = (
+        f"Geofabrik bbox layer contains {len(fw)} footway segments vs {dist_fw_sum} summed across the "
+        f"50 official Bangkok administrative district polygons (delta={fw_bbox_delta} perimeter/non-Bangkok bbox segments); "
+        "district-level scores and KPIs reflect strictly polygon-joined Bangkok features."
+    )
 
     summary: Dict[str, Any] = {
         "districts_evaluated": len(gdf_scored_districts),
@@ -219,6 +230,7 @@ def compute_citywide_evaluation_summary(
         "verified_wheelchair_km": round(float(gdf_scored_districts["verified_wheelchair_km"].sum()), 2),
         "verified_wheelchair_by_source_km": verified_source_km,
         "sub_1_50m_barriers_detected": narrow_barriers_cnt,
+        "cv_blocked_by_active_obstacle_count": cv_blocked_by_obs_cnt,
         "bicycle_shared_evidence_km": round(float(gdf_scored_districts["bicycle_shared_km"].sum()), 2),
         "cycleway_length_km": round(float(gdf_scored_districts["cycleway_length_km"].sum()), 2) if "cycleway_length_km" in gdf_scored_districts.columns else 0.0,
         "mean_wheelchair_accessibility_score": round(float(scores.mean()), 2),
@@ -232,12 +244,26 @@ def compute_citywide_evaluation_summary(
         "quadrant_counts": quadrant_counts,
         "footway_distribution_gini": round(compute_gini_coefficient(fw_km), 4),
         "accessibility_score_gini": round(compute_gini_coefficient(scores), 4),
+        "boundary_note": boundary_note,
         "spatial_inference_lift": lift_stats,
         "network_continuity": network_stats,
         "top_5_districts": top_5,
         "bottom_5_districts": bottom_5,
         "top_5_bicycle_districts": top_5_bike,
     }
+
+    if "wheelchair_lcc_ratio" in gdf_scored_districts.columns:
+        wc_lcc_s = pd.to_numeric(gdf_scored_districts["wheelchair_lcc_ratio"], errors="coerce")
+        if wc_lcc_s.notna().any():
+            summary["mean_wheelchair_lcc_ratio"] = round(float(wc_lcc_s.mean()), 4)
+    if "pedestrian_lcc_ratio" in gdf_scored_districts.columns:
+        ped_lcc_s = pd.to_numeric(gdf_scored_districts["pedestrian_lcc_ratio"], errors="coerce")
+        if ped_lcc_s.notna().any():
+            summary["mean_pedestrian_lcc_ratio"] = round(float(ped_lcc_s.mean()), 4)
+    if "traffy_open_unique_count" in gdf_scored_districts.columns:
+        summary["total_open_traffy_unique"] = int(
+            pd.to_numeric(gdf_scored_districts["traffy_open_unique_count"], errors="coerce").fillna(0).sum()
+        )
 
     if experiments_dir is not None:
         exp_path = Path(experiments_dir)
