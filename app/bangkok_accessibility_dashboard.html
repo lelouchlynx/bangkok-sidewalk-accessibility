@@ -236,6 +236,16 @@ body {
   background: var(--bg-subtle);
 }
 
+.nav-links a[aria-current="page"] {
+  color: var(--text-primary);
+  background: #e8eef5;
+  font-weight: 600;
+}
+
+.nav-label-compact {
+  display: none;
+}
+
 /* Buttons */
 .btn-primary,
 .btn-secondary {
@@ -311,7 +321,7 @@ body {
 
 /* Hero (Desktop) */
 .hero {
-  padding: 48px 28px 36px;
+  padding: 24px 28px 12px;
 }
 
 .eyebrow {
@@ -324,9 +334,9 @@ body {
 }
 
 .hero-title {
-  margin: 0 0 16px;
+  margin: 0 0 8px;
   max-width: 24ch;
-  font-size: clamp(2rem, 3.1vw, 2.7rem);
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
   font-weight: 600;
   line-height: 1.13;
   letter-spacing: -0.025em;
@@ -335,12 +345,68 @@ body {
 }
 
 .hero-lead {
-  margin: 0 0 22px;
+  margin: 0 0 12px;
   max-width: 66ch;
   font-size: 17px;
   line-height: 1.6;
   text-wrap: pretty;
   color: var(--text-secondary);
+}
+
+.city-snapshot-disclosure {
+  margin-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+}
+
+.city-snapshot-disclosure > summary {
+  width: fit-content;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.methodology-disclosure {
+  margin: 20px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface);
+}
+
+.methodology-disclosure > summary {
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.methodology-disclosure[open] > .analysis-grid {
+  margin-top: 16px;
+}
+
+.city-snapshot-disclosure[open] > .snapshot-grid,
+.city-snapshot-disclosure[open] > .evidence-key-strip {
+  margin-top: 12px;
+}
+
+.compare-availability {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 18px 0 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.compare-availability strong {
+  color: var(--text-primary);
 }
 
 .hero-actions {
@@ -357,7 +423,7 @@ body {
   flex-direction: row;
   align-items: center;
   gap: 10px;
-  margin-bottom: 28px;
+  margin-bottom: 10px;
 }
 
 .quick-areas-label {
@@ -365,6 +431,7 @@ body {
   font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .quick-area-row {
@@ -2667,26 +2734,36 @@ input[type="text"],
     gap: 2px;
   }
   .nav-links a {
-    padding: 0 8px;
+    padding: 0 7px;
     font-size: 13px;
     min-height: 44px;
   }
+  .nav-label-full {
+    display: none;
+  }
+  .nav-label-compact {
+    display: inline;
+  }
   .hero {
-    padding: 28px 16px 24px;
+    padding: 18px 16px 10px;
   }
   .hero-lead {
     font-size: 15.5px;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
   }
   .hero-actions {
     flex-direction: column;
     align-items: stretch;
   }
+  .compare-availability {
+    align-items: stretch;
+    flex-direction: column;
+  }
   .quick-areas-wrap {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
-    margin-bottom: 22px;
+    margin-bottom: 12px;
   }
   .quick-area-row {
     width: 100%;
@@ -3476,32 +3553,27 @@ input[type="text"],
         </span>
         <span class="brand-name">Bangkok Sidewalk Explorer</span>
       </a>
-      <ul class="nav-links">
-        <li><a href="#explorer">Map</a></li>
-        <li><a href="#corridors">Crossings</a></li>
-        <li><a href="#trust-guide">Data &amp; Limits</a></li>
+      <ul class="nav-links" aria-label="Product areas">
+        <li><a href="#explorer" data-view-link="explore">Explore</a></li>
+        <li><a href="#corridors" data-view-link="compare">Compare</a></li>
+        <li><a href="#trust-guide" data-view-link="data"><span class="nav-label-full">Data &amp; methodology</span><span class="nav-label-compact">Data</span></a></li>
       </ul>
     </nav>
   </header>
 
   <main id="main">
     <!-- Hero: Walking, Wheelchair Mobility & Cycling Overview -->
-    <section class="hero container" id="top" aria-labelledby="hero-title">
-      <p class="eyebrow mono" id="heroEyebrow">WALKING, WHEELCHAIR &amp; CYCLING DECISION SUPPORT · ALL 50 BANGKOK DISTRICTS</p>
+    <section class="hero container" id="top" data-app-view="explore" aria-labelledby="hero-title">
+      <p class="eyebrow mono" id="heroEyebrow">BANGKOK MOBILITY · 50 DISTRICTS</p>
       <h1 id="hero-title" class="hero-title">
-        See how Bangkok serves walkers, wheelchair users, and cyclists — and what street maps still miss.
+        Explore Bangkok on foot, wheels, or bicycle.
       </h1>
       <p class="hero-lead" id="heroLead">
-        Walking footpaths, wheelchair-accessible corridors, and cycling lanes are measured and scored separately using actual data classes. Missing tags stay labeled <strong>Unknown</strong>, and every badge distinguishes <strong>Measured</strong>, <strong>Inferred</strong>, <strong>Reported</strong>, and <strong>Unknown</strong> evidence — advisory only, never a route guarantee.
+        Inspect district conditions and mapped barriers. Evidence is advisory; unknown street conditions are not assumed safe.
       </p>
 
-      <div class="hero-actions">
-        <a href="#explorer" class="btn-primary btn-lg" id="btnHeroExplore">Explore an area</a>
-        <a href="#trust-guide" class="btn-secondary btn-lg">Evidence &amp; data limits</a>
-      </div>
-
-      <div class="quick-areas-wrap" aria-label="Popular Bangkok areas">
-        <span class="quick-areas-label">Jump to:</span>
+      <details class="quick-areas-wrap" aria-label="Popular Bangkok areas">
+        <summary class="quick-areas-label">Popular areas</summary>
         <div class="quick-area-row">
           <button type="button" class="quick-chip" data-quick-district="Pathum Wan" data-quick-latlon="13.7392,100.5342" data-quick-zoom="15">Siam &amp; Lumphini</button>
           <button type="button" class="quick-chip" data-quick-district="Bang Rak" data-quick-latlon="13.7265,100.5260" data-quick-zoom="15">Silom (Bang Rak)</button>
@@ -3510,10 +3582,12 @@ input[type="text"],
           <button type="button" class="quick-chip" data-quick-district="Ratchathewi" data-quick-latlon="13.7627,100.5371" data-quick-zoom="15">Victory Monument</button>
           <button type="button" class="quick-chip" data-quick-district="Thawi Watthana" data-quick-latlon="13.7765,100.3620" data-quick-zoom="13">Thawi Watthana (Cycling #1)</button>
         </div>
-      </div>
+      </details>
 
-      <!-- 3 Multimodal Mode Overview Cards -->
-      <div class="snapshot-grid mode-overview-grid" id="snapshotGrid" aria-label="Citywide walking, wheelchair, and cycling overview">
+      <details class="city-snapshot-disclosure">
+        <summary>Citywide network snapshot and evidence key</summary>
+        <!-- 3 Multimodal Mode Overview Cards -->
+        <div class="snapshot-grid mode-overview-grid" id="snapshotGrid" aria-label="Citywide walking, wheelchair, and cycling overview">
         <article class="snapshot-card mode-card mode-walking">
           <div class="mode-card-head">
             <span class="mode-pill mode-pill-walk">Walking</span>
@@ -3552,31 +3626,26 @@ input[type="text"],
           <ul class="mode-stat-list" id="bikeStatList"></ul>
           <p class="snapshot-desc" id="bikeDesc">Loading cycling corridor totals...</p>
         </article>
-      </div>
+        </div>
 
       <!-- Evidence Provenance Key -->
-      <div class="evidence-key-strip" aria-label="Evidence provenance definitions">
+        <div class="evidence-key-strip" aria-label="Evidence provenance definitions">
         <span class="evidence-key-title">Evidence tags:</span>
         <span class="evidence-key-item"><span class="ev-badge ev-measured">Measured</span> Direct OSM tag, field audit, or guarded CV width</span>
         <span class="evidence-key-item"><span class="ev-badge ev-inferred">Inferred</span> Spatial join, street rule, or ≤300 m curb ramp</span>
         <span class="evidence-key-item"><span class="ev-badge ev-reported">Reported</span> Traffy Fondue tickets &amp; CV obstacle photos</span>
         <span class="evidence-key-item"><span class="ev-badge ev-unknown">Unknown</span> Missing width/curb tags — never assumed safe</span>
-      </div>
+        </div>
+      </details>
     </section>
 
     <!-- Main 4-Step Interactive Workspace -->
-    <section class="explorer-section container" id="explorer" aria-labelledby="explorer-title">
+    <section class="explorer-section container" id="explorer" data-app-view="explore" aria-labelledby="explorer-title">
       <div class="explorer-head">
         <div>
           <h2 id="explorer-title" class="section-title">Bangkok Sidewalk Explorer</h2>
           <p class="section-subtitle">Inspect walking, wheelchair, and cycling conditions separately across all 50 districts.</p>
         </div>
-        <ol class="journey-strip" aria-label="Explorer workflow steps">
-          <li class="journey-step is-active" data-journey="1"><span class="journey-num mono">1</span><span>Explore area</span></li>
-          <li class="journey-step" data-journey="2"><span class="journey-num mono">2</span><span>Conditions</span></li>
-          <li class="journey-step" data-journey="3"><span class="journey-num mono">3</span><span>Barriers</span></li>
-          <li class="journey-step" data-journey="4"><span class="journey-num mono">4</span><span>Compare path</span></li>
-        </ol>
       </div>
 
       <div class="explorer-layout">
@@ -3633,6 +3702,10 @@ input[type="text"],
         <div class="explorer-map-col">
           <div class="map-toolbar">
             <div class="map-quick-bar" role="group" aria-label="Quick map layers">
+              <button type="button" class="map-toggle-pill" id="pillWalkingQuick" aria-pressed="false">
+                <span class="swatch-line swatch-slate" aria-hidden="true"></span>
+                <span>Walking · Unknown</span>
+              </button>
               <button type="button" class="map-toggle-pill active" id="pillVerified" aria-pressed="true">
                 <span class="swatch-line swatch-emerald" aria-hidden="true"></span>
                 <span>Verified WC</span>
@@ -4021,18 +4094,22 @@ input[type="text"],
     </section>
 
     <!-- Supporting Section 1: Real Bangkok Crossings -->
-    <section class="section container" id="corridors" aria-labelledby="corridors-title">
+    <section class="section container" id="corridors" data-app-view="compare" aria-labelledby="corridors-title">
       <div class="section-head">
-        <h2 id="corridors-title" class="section-title">Real Bangkok Crossings: Walking vs. Wheelchair vs. Cycling</h2>
+        <h2 id="corridors-title" class="section-title">Compare journeys across Bangkok</h2>
         <p class="section-subtitle">
-          Seven pre-computed crossings and corridors showing how stairs, narrow gaps, and bike channels affect each mode differently. Select any example to inspect it on the map.
+          Compare seven precomputed examples across walking, wheelchair, and cycling. Results show mapped distances, stairs, evidence, and roadway connector warnings where available; they are not accessibility guarantees.
         </p>
+      </div>
+      <div class="compare-availability" role="note">
+        <div><strong>Hosted version:</strong> the seven examples below are precomputed. Custom A → B routing requires the local server.</div>
+        <a class="btn-secondary" href="#explorer" id="btnOpenRoutePlanner">Open the local route planner</a>
       </div>
       <div class="trips-grid" id="tripsGrid"></div>
     </section>
 
     <!-- Supporting Section 2: Data Transparency, Evidence Provenance & Multimodal Definitions -->
-    <section class="section container" id="trust-guide" aria-labelledby="trust-title">
+    <section class="section container" id="trust-guide" data-app-view="data" aria-labelledby="trust-title">
       <div class="section-head">
         <h2 id="trust-title" class="section-title">Data Transparency, Evidence Provenance &amp; Coverage Gaps</h2>
         <p class="section-subtitle">
@@ -4079,6 +4156,8 @@ input[type="text"],
         </article>
       </div>
 
+      <details class="methodology-disclosure">
+        <summary>Technical coverage, classification, and scoring details</summary>
       <div class="analysis-grid">
         <!-- Panel 1: Actual Mapped Path Classification (Zero Subtraction) -->
         <article class="analysis-card">
@@ -4194,6 +4273,7 @@ input[type="text"],
           <span id="bikeCalloutText">Loading district comparison...</span>
         </div>
       </article>
+      </details>
 
       <!-- 4 Data Source Cards -->
       <div class="sources-grid" id="dataSourcesGrid">
@@ -5271,6 +5351,7 @@ input[type="text"],
   const pillVerified = document.getElementById("pillVerified");
   const pillStairsNarrow = document.getElementById("pillStairsNarrow");
   const pillBikeQuick = document.getElementById("pillBikeQuick");
+  const pillWalkingQuick = document.getElementById("pillWalkingQuick");
   const pillReportedBarriers = document.getElementById("pillReportedBarriers");
   const toggleObstaclesPanel = document.getElementById("toggleObstaclesPanel");
   const toggleBikeShared = document.getElementById("toggleBikeShared");
@@ -5321,6 +5402,22 @@ input[type="text"],
     setBikeOverlayEnabled(!pillBikeQuick.classList.contains("active"));
   });
 
+  const toggleWalkable = document.getElementById("toggleWalkable");
+  function setWalkingOverlayEnabled(on) {
+    if (!toggleWalkable) return;
+    toggleWalkable.checked = on;
+    pillWalkingQuick?.classList.toggle("active", on);
+    pillWalkingQuick?.setAttribute("aria-pressed", String(on));
+    if (on) ensureWalkableLayerLoaded();
+    else {
+      map.removeLayer(walkableLayerGroup);
+      updateLegendVisibility();
+    }
+  }
+  pillWalkingQuick?.addEventListener("click", () => {
+    setWalkingOverlayEnabled(!toggleWalkable?.checked);
+  });
+
   document.getElementById("toggleDistricts")?.addEventListener("change", (e) => {
     if (e.target.checked) map.addLayer(districtLayerGroup);
     else map.removeLayer(districtLayerGroup);
@@ -5333,8 +5430,11 @@ input[type="text"],
   toggleBikeShared?.addEventListener("change", (e) => {
     setBikeOverlayEnabled(Boolean(e.target.checked));
   });
-  document.getElementById("toggleWalkable")?.addEventListener("change", (e) => {
-    if (e.target.checked) ensureWalkableLayerLoaded();
+  toggleWalkable?.addEventListener("change", (e) => {
+    const on = Boolean(e.target.checked);
+    pillWalkingQuick?.classList.toggle("active", on);
+    pillWalkingQuick?.setAttribute("aria-pressed", String(on));
+    if (on) ensureWalkableLayerLoaded();
     else {
       map.removeLayer(walkableLayerGroup);
       updateLegendVisibility();
@@ -6855,6 +6955,47 @@ input[type="text"],
         if (healthTimer) clearTimeout(healthTimer);
       });
   }
+
+  const appViewSections = Array.from(document.querySelectorAll("[data-app-view]"));
+  const appViewLinks = Array.from(document.querySelectorAll("[data-view-link]"));
+  const viewByHash = {
+    "#explorer": "explore",
+    "#top": "explore",
+    "#corridors": "compare",
+    "#trust-guide": "data"
+  };
+
+  function selectApplicationView(view, options = {}) {
+    const activeView = ["explore", "compare", "data"].includes(view) ? view : "explore";
+    appViewSections.forEach((section) => {
+      section.hidden = section.dataset.appView !== activeView;
+    });
+    appViewLinks.forEach((link) => {
+      if (link.dataset.viewLink === activeView) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    if (activeView === "explore") {
+      requestAnimationFrame(() => map.invalidateSize());
+    }
+    if (options.scroll !== false) window.scrollTo({ top: 0, behavior: prefersReducedMotion ? "auto" : "smooth" });
+  }
+
+  appViewLinks.forEach((link) => {
+    link.addEventListener("click", () => selectApplicationView(link.dataset.viewLink));
+  });
+  window.addEventListener("hashchange", () => {
+    selectApplicationView(viewByHash[window.location.hash] || "explore");
+  });
+  selectApplicationView(viewByHash[window.location.hash] || "explore", { scroll: false });
+
+  const btnOpenRoutePlanner = document.getElementById("btnOpenRoutePlanner");
+  btnOpenRoutePlanner?.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (window.location.hash !== "#explorer") window.location.hash = "explorer";
+    selectApplicationView("explore");
+    document.getElementById("tabPlan")?.click();
+    setTimeout(() => scrollToElement(document.getElementById("inspectorCard"), "start"), 80);
+  });
 
   let resizeTimer = null;
   window.addEventListener("resize", () => {
