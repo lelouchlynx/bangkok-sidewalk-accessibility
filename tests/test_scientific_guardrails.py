@@ -940,10 +940,16 @@ class TestExplorerObstaclesAndBundleGuardrails:
             httpd.server_close()
 
     def test_rebuilt_dashboard_html_has_no_unreplaced_tokens_or_stale_copy(self) -> None:
+        import json
         import re
         from pathlib import Path
 
-        html_path = Path(__file__).resolve().parent.parent / "app/bangkok_accessibility_dashboard.html"
+        root = Path(__file__).resolve().parent.parent
+        html_path = root / "app/bangkok_accessibility_dashboard.html"
+        app_js_path = root / "app/web/app.js"
+        styles_css_path = root / "app/web/styles.css"
+        obs_js_path = root / "app/data/obstacles_summary.js"
+
         assert html_path.is_file()
         html = html_path.read_text(encoding="utf-8")
         tokens = re.findall(r"__[A-Z0-9_]+__", html)
@@ -952,3 +958,926 @@ class TestExplorerObstaclesAndBundleGuardrails:
             assert stale not in html, f"Found stale contradictory string in HTML: {stale}"
         assert "NARROW_BARRIERS_GEOJSON" in html
         assert "Bangkok Sidewalk Accessibility Explorer" in html
+
+        # Freshness vs source web assets
+        assert app_js_path.read_text(encoding="utf-8") in html
+        assert styles_css_path.read_text(encoding="utf-8") in html
+
+        # Non-null embedded scientific payloads
+        for const_name in ("VALIDATION_METRICS", "CV_METRICS", "TRAFFY_SUMMARY"):
+            m = re.search(rf"const {const_name} = ([^\n;]+);", html)
+            assert m is not None, f"Missing const {const_name}"
+            assert m.group(1).strip() != "null", f"{const_name} must not be null in rebuilt HTML"
+
+        # obstacles_summary.js license header + balanced Traffy/OSM/CV + clean districts + no traffy_after open
+        raw_obs = obs_js_path.read_text(encoding="utf-8")
+        assert "ODbL 1.0" in raw_obs.splitlines()[0]
+        assert "CC-BY-SA-4.0" in raw_obs.splitlines()[0]
+        body = "\n".join(ln for ln in raw_obs.splitlines() if not ln.lstrip().startswith("//")).strip()
+        prefix = "window.__OBSTACLES_SUMMARY ="
+        assert body.startswith(prefix)
+        payload = json.loads(body[len(prefix):].strip().rstrip(";"))
+        items = payload.get("obstacles") or []
+        assert len(items) > 0
+        t_open = [x for x in items if x.get("source") == "traffy" and x.get("is_open") is True]
+        t_closed = [x for x in items if x.get("source") == "traffy" and x.get("is_open") is False]
+        osm_items = [x for x in items if x.get("source") == "osm"]
+        cv_items = [x for x in items if x.get("source") == "cv"]
+        assert len(t_open) > 0 and len(t_closed) > 0
+        assert len(osm_items) > 0 and len(cv_items) > 0
+        assert all(str(x.get("district_name_en") or "").strip().lower() not in ("", "unknown", "bangkok") for x in items)
+        for x in cv_items:
+            blob = " ".join(str(x.get(k) or "") for k in ("id", "state", "description", "photo_url")).lower()
+            assert not ("traffy_after" in blob and x.get("is_open") is True), f"Open traffy_after CV item: {x.get('id')}"
+
+
+class TestPipelineAndWebHardeningGuardrails:
+    """Regression guardrails for Orders 2 & 7: pipeline safety, server hardening, and web a11y/security."""
+
+    def test_pipeline_force_overpass_guard_and_metadata_preservation(self, tmp_path) -> None:
+        import os
+        import time
+        from pathlib import Path
+
+        import pandas as pd
+        import pytest
+        from shapely.geometry import Polygon
+
+        from scripts import run_bangkok_pipeline as pipe
+
+        raw_dir = tmp_path / "raw_bkk"
+        raw_dir.mkdir(parents=True)
+
+        # Case 1: bangkok_multimodal_graph.sqlite exists -> refuse unless force_overpass=True
+        net_dir = tmp_path / "data/processed/network"
+        net_dir.mkdir(parents=True)
+        sqlite_graph = net_dir / "bangkok_multimodal_graph.sqlite"
+        sqlite_graph.write_bytes(b"sqlite")
+
+        with pytest.raises(RuntimeError, match="Refusing to run Overpass ingestion"):
+            pipe._check_richer_geofabrik_guard(tmp_path, None, raw_dir, force_overpass=False)
+        pipe._check_richer_geofabrik_guard(tmp_path, None, raw_dir, force_overpass=True)
+
+        # Case 2: results.csv > 50k roads without sqlite -> refuse unless force_overpass=True
+        sqlite_graph.unlink()
+        rich_df = pd.DataFrame([
+            {
+                "district_name_en": "Pathum Wan",
+                "road_segments": 60_000,
+                "road_length_km": 420.0,
+                "road_sidewalk_yes": 5000,
+                "road_sidewalk_no": 1000,
+                "road_sidewalk_unknown": 54_000,
+                "road_cycleway_segments": 50,
+                "arterial_road_segments": 2000,
+                "arterial_road_length_km": 80.0,
+                "arterial_sidewalk_yes": 600,
+                "arterial_sidewalk_no": 100,
+                "arterial_sidewalk_unknown": 1300,
+            }
+        ])
+        with pytest.raises(RuntimeError, match="50,000"):
+            pipe._check_richer_geofabrik_guard(tmp_path, rich_df, raw_dir, force_overpass=False)
+        pipe._check_richer_geofabrik_guard(tmp_path, rich_df, raw_dir, force_overpass=True)
+
+        # Case 3: preserve road columns onto subset GeoDataFrame
+        poly = Polygon([(100.53, 13.72), (100.55, 13.72), (100.55, 13.74), (100.53, 13.74)])
+        subset = gpd.GeoDataFrame(
+            [{
+                "district_name_en": "Pathum Wan",
+                "area_km2": 8.0,
+                "footway_segments": 100,
+                "footway_length_km": 20.0,
+                "cycleway_length_km": 0.0,
+                "crossing_count": 10,
+                "signalized_crossings": 5,
+                "marked_crossings": 8,
+                "curb_lowered_crossings": 4,
+                "tactile_crossings": 2,
+                "stair_segments": 3,
+                "ramped_stairs": 1,
+                "verified_wheelchair_segments": 5,
+                "verified_wheelchair_km": 1.0,
+                "width_measured_segments": 10,
+                "width_compliant_segments": 8,
+                "bicycle_shared_segments": 2,
+                "bicycle_shared_km": 0.5,
+                "road_segments": 1200,
+                "road_length_km": 12.0,
+                "road_sidewalk_yes": 10,
+                "road_sidewalk_no": 2,
+                "road_sidewalk_unknown": 1188,
+                "road_cycleway_segments": 1,
+                "arterial_road_segments": 50,
+                "arterial_road_length_km": 5.0,
+                "arterial_sidewalk_yes": 2,
+                "arterial_sidewalk_no": 1,
+                "arterial_sidewalk_unknown": 47,
+                "geometry": poly,
+            }],
+            crs="EPSG:4326",
+        )
+        preserved = pipe._apply_preserved_road_columns(subset, rich_df)
+        assert int(preserved.loc[0, "road_segments"]) == 60_000
+        assert float(preserved.loc[0, "road_length_km"]) == pytest.approx(420.0)
+        assert int(preserved.loc[0, "arterial_sidewalk_yes"]) == 600
+        assert float(preserved.loc[0, "arterial_sidewalk_yes_ratio"]) == pytest.approx(600 / 2000, abs=1e-3)
+        assert float(preserved.loc[0, "footway_to_road_length_ratio"]) == pytest.approx(20.0 / 420.0, abs=1e-3)
+
+        # Case 4: preserve validation audit metadata without overwriting newly computed keys
+        merged_meta = pipe._preserve_validation_audit_metadata(
+            {"status": "evaluated", "n_labeled": 180},
+            {
+                "status": "old_status",
+                "auditor_method": "vlm_visual_audit",
+                "street_level_verified_count": 128,
+                "aerial_only_count": 52,
+                "ground_truth_accessible_counts": {"yes": 10},
+                "visible_barriers_counts": {"poles": 5},
+                "unrelated_stale_key": "drop_me",
+            },
+        )
+        assert merged_meta["status"] == "evaluated"
+        assert merged_meta["auditor_method"] == "vlm_visual_audit"
+        assert merged_meta["street_level_verified_count"] == 128
+        assert merged_meta["aerial_only_count"] == 52
+        assert merged_meta["ground_truth_accessible_counts"] == {"yes": 10}
+        assert merged_meta["visible_barriers_counts"] == {"poles": 5}
+        assert "unrelated_stale_key" not in merged_meta
+
+        # Case 5: pipeline script wires --force-overpass and include_bicycle=True for both OD suites
+        src_text = Path(pipe.__file__).read_text(encoding="utf-8")
+        assert '"--force-overpass"' in src_text
+        assert src_text.count("include_bicycle=True") >= 2
+
+        # Touch raw file mtime check doesn't throw when older raw JSON exists
+        raw_json = raw_dir / "bangkok_roads_sidewalk_raw.json"
+        raw_json.write_text("{}", encoding="utf-8")
+        old_ts = time.time() - 3600
+        os.utime(raw_json, (old_ts, old_ts))
+        with pytest.raises(RuntimeError):
+            pipe._check_richer_geofabrik_guard(tmp_path, rich_df, raw_dir, force_overpass=False)
+
+    def test_server_host_validation_route_guards_and_districts_cache(self, tmp_path) -> None:
+        import http.client
+        import json
+        import os
+        import socket
+        import threading
+        import time
+        from functools import partial
+        from http.server import ThreadingHTTPServer
+
+        from app import server as app_server
+
+        # _extract_host_without_port handles IPv4, localhost, and bracketed IPv6
+        assert app_server._extract_host_without_port("127.0.0.1:8080") == "127.0.0.1"
+        assert app_server._extract_host_without_port("LOCALHOST:8000") == "localhost"
+        assert app_server._extract_host_without_port("[::1]:8080") == "::1"
+        assert app_server._extract_host_without_port("[::1") == ""
+
+        # mtime+size cache returns same object when unchanged, reloads when updated
+        csv_path = tmp_path / "results.csv"
+        csv_path.write_text("district_name_en,name\nPathum Wan,ปทุมวัน\n", encoding="utf-8")
+        orig_cache = app_server._DISTRICTS_CACHE
+        app_server._DISTRICTS_CACHE = None
+        try:
+            df1 = app_server._get_districts_df_cached(csv_path)
+            df2 = app_server._get_districts_df_cached(csv_path)
+            assert df1 is df2
+            csv_path.write_text("district_name_en,name\nPathum Wan,ปทุมวัน\nBang Rak,บางรัก\n", encoding="utf-8")
+            future = time.time() + 5
+            os.utime(csv_path, (future, future))
+            df3 = app_server._get_districts_df_cached(csv_path)
+            assert len(df3) == 2
+            assert df3 is not df1
+        finally:
+            app_server._DISTRICTS_CACHE = orig_cache
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        handler = partial(app_server.AccessibilityDashboardHandler, directory=str(app_server.APP_DIR))
+        httpd = ThreadingHTTPServer(("127.0.0.1", port), handler)
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+
+        def request_with_host(path: str, host: str) -> tuple[int, bytes]:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            try:
+                conn.request("GET", path, headers={"Host": host})
+                resp = conn.getresponse()
+                return resp.status, resp.read()
+            finally:
+                conn.close()
+
+        try:
+            # DNS rebinding Host rejected on loopback
+            code_evil, _ = request_with_host("/api/health", "evil.example.com")
+            assert code_evil == 403
+
+            code_ok, _ = request_with_host("/api/health", f"127.0.0.1:{port}")
+            assert code_ok == 200
+            code_lh, _ = request_with_host("/api/health", f"localhost:{port}")
+            assert code_lh == 200
+
+            # > 60 km route rejected with 400
+            # (13.35, 100.15) to (14.15, 101.05) is ~131 km straight-line
+            code_far, body_far = request_with_host(
+                "/api/route?orig=13.35,100.15&dest=14.15,101.05&mode=wheelchair",
+                f"127.0.0.1:{port}",
+            )
+            assert code_far == 400
+            assert "60 km" in json.loads(body_far)["error"]
+
+            # Exhausted _ROUTE_SEMAPHORE returns 429
+            assert app_server._ROUTE_SEMAPHORE.acquire(blocking=False)
+            assert app_server._ROUTE_SEMAPHORE.acquire(blocking=False)
+            try:
+                code_busy, body_busy = request_with_host(
+                    "/api/route?orig=13.736,100.534&dest=13.738,100.536&mode=wheelchair",
+                    f"127.0.0.1:{port}",
+                )
+                assert code_busy == 429
+                assert "busy" in json.loads(body_busy)["error"].lower()
+            finally:
+                app_server._ROUTE_SEMAPHORE.release()
+                app_server._ROUTE_SEMAPHORE.release()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_web_source_sri_csp_a11y_and_license_headers(self) -> None:
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        index_html = (root / "app/web/index.html").read_text(encoding="utf-8")
+        app_js = (root / "app/web/app.js").read_text(encoding="utf-8")
+        build_py = (root / "app/build_dashboard.py").read_text(encoding="utf-8")
+
+        # SRI + crossorigin on Leaflet 1.9.4 CSS and JS
+        assert 'leaflet@1.9.4/dist/leaflet.css" integrity="sha256-' in index_html
+        assert 'leaflet@1.9.4/dist/leaflet.js" integrity="sha256-' in index_html
+        assert index_html.count('crossorigin=""') >= 2
+
+        # CSP meta tag & CC-BY-SA 4.0 attribution
+        assert 'http-equiv="Content-Security-Policy"' in index_html
+        assert "default-src 'self'" in index_html
+        assert "CC-BY-SA 4.0" in index_html
+
+        # Combobox ARIA & keyboard map-center buttons
+        for input_id in ("navOriginInput", "navDestInput"):
+            assert f'id="{input_id}"' in index_html
+        assert index_html.count('role="combobox"') >= 2
+        assert index_html.count('aria-autocomplete="list"') >= 2
+        assert 'id="btnCenterOrigin"' in index_html
+        assert 'id="btnCenterDest"' in index_html
+
+        # JS health probe, popups, combobox keys, center listeners
+        assert '.endsWith(".github.io")' in app_js
+        assert "AbortController" in app_js
+        assert ".bindPopup(ambHtml)" in app_js
+        assert ".bindPopup(wcHtml)" in app_js
+        assert "aria-activedescendant" in app_js
+        for key in ("ArrowDown", "ArrowUp", "Enter", "Escape"):
+            assert key in app_js
+        assert 'getElementById("btnCenterOrigin")' in app_js
+        assert 'getElementById("btnCenterDest")' in app_js
+
+        # License header in build_dashboard.py
+        assert "ODbL 1.0" in build_py
+        assert "CC-BY-SA-4.0" in build_py
+
+
+class TestCVFusionValidationAndScoringGuardrails:
+    """Regression guardrails for Orders 4 & 6: CV gating, validation splits, unique Traffy, LCC, and scoring."""
+
+    def test_cv_fusion_blocks_obstacles_traffy_and_obeys_300m_guardrail(self) -> None:
+        from src.accessibility.rules import apply_rules_to_footways, evaluate_segment_accessibility_rule
+        from src.computer_vision.fusion import _apply_real_cv_detections_to_footways
+
+        # Five 500 m footways so a single curb ramp point triggers the 300 m locality guardrail
+        def make_fw(fid: str, y: float, traffy_open: int = 0) -> dict:
+            return {
+                "feature_id": fid,
+                "target_type": "sidewalk",
+                "surface": "concrete",
+                "width_m": None,
+                "width_status": "unknown",
+                "wheelchair": "unknown",
+                "kerb": "unknown",
+                "has_curb_ramp": False,
+                "curb_ramp_node_count": 0,
+                "traffy_open_count": traffy_open,
+                "wheelchair_evidence_source": "osm_explicit",
+                "accessibility_evidence_class": "walkable_unverified",
+                "geometry": LineString([(100.530, y), (100.5346, y)]),  # ~500 m
+            }
+
+        fw = gpd.GeoDataFrame(
+            [
+                make_fw("fw_obs_cnt", 13.7300),
+                make_fw("fw_blocked_flag", 13.7310),
+                make_fw("fw_low_pass", 13.7320),
+                make_fw("fw_open_traffy", 13.7330, traffy_open=2),
+                make_fw("fw_clean_long", 13.7340),
+            ],
+            crs="EPSG:4326",
+        )
+        cv = gpd.GeoDataFrame(
+            [
+                {"has_curb_ramp": True, "estimated_width_m": 2.2, "obstacle_count": 1, "blocked_walkway": False, "passable_prob": 0.9, "geometry": Point(100.532, 13.7300)},
+                {"has_curb_ramp": True, "estimated_width_m": 2.2, "obstacle_count": 0, "blocked_walkway": True, "passable_prob": 0.9, "geometry": Point(100.532, 13.7310)},
+                {"has_curb_ramp": True, "estimated_width_m": 2.2, "obstacle_count": 0, "blocked_walkway": False, "passable_prob": 0.35, "geometry": Point(100.532, 13.7320)},
+                {"has_curb_ramp": True, "estimated_width_m": 2.2, "obstacle_count": 0, "blocked_walkway": False, "passable_prob": 0.95, "geometry": Point(100.532, 13.7330)},
+                {"has_curb_ramp": True, "estimated_width_m": None, "obstacle_count": 0, "blocked_walkway": False, "passable_prob": 0.95, "geometry": Point(100.532, 13.7340)},
+            ],
+            crs="EPSG:4326",
+        )
+
+        fused = _apply_real_cv_detections_to_footways(fw, cv, snap_tolerance_m=15.0).set_index("feature_id")
+        for blocked_id in ("fw_obs_cnt", "fw_blocked_flag", "fw_low_pass"):
+            assert bool(fused.loc[blocked_id, "cv_verified"]) is True
+            assert bool(fused.loc[blocked_id, "cv_obstacle_blocked"]) is True
+            assert bool(fused.loc[blocked_id, "cv_curb_ramp"]) is False
+            assert pd.isna(fused.loc[blocked_id, "width_m"])
+
+        # Open Traffy blocks positive CV curb ramp & wide width promotion
+        assert bool(fused.loc["fw_open_traffy", "cv_verified"]) is True
+        assert bool(fused.loc["fw_open_traffy", "cv_curb_ramp"]) is False
+        assert pd.isna(fused.loc["fw_open_traffy", "width_m"])
+
+        # Clean CV curb ramp NEVER overwrites kerb='lowered' or OSM has_curb_ramp; increments node count
+        assert bool(fused.loc["fw_clean_long", "cv_curb_ramp"]) is True
+        assert bool(fused.loc["fw_clean_long", "has_curb_ramp"]) is False
+        assert fused.loc["fw_clean_long", "kerb"] == "unknown"
+        assert int(fused.loc["fw_clean_long", "curb_ramp_node_count"]) == 1
+
+        # 500 m segment with 1 CV curb ramp point must NOT be promoted (300 m locality guardrail!)
+        ruled = apply_rules_to_footways(fused.reset_index()).set_index("feature_id")
+        assert ruled.loc["fw_clean_long", "accessibility_tier"] != "verified_accessible"
+
+        # Explicit rule check: CV-only evidence blocked when traffy_open_count > 0 or cv_obstacle_blocked
+        cv_blocked = evaluate_segment_accessibility_rule({
+            "target_type": "sidewalk",
+            "surface": "concrete",
+            "width_m": 2.0,
+            "width_status": "cv_measured",
+            "wheelchair_evidence_source": "cv_detection",
+            "traffy_open_count": 1,
+            "cv_obstacle_blocked": False,
+        })
+        assert cv_blocked["accessibility_tier"] != "verified_accessible"
+        assert cv_blocked["tier_reason"] == "cv_blocked_by_active_obstacle"
+
+        # OSM explicit evidence must NEVER be downgraded by cv_obstacle_blocked or traffy_open_count
+        osm_exp = evaluate_segment_accessibility_rule({
+            "target_type": "sidewalk",
+            "wheelchair": "yes",
+            "wheelchair_evidence_source": "osm_explicit",
+            "traffy_open_count": 3,
+            "cv_obstacle_blocked": True,
+        })
+        assert osm_exp["accessibility_tier"] == "verified_accessible"
+
+    def test_validation_excludes_unknown_road_preds_and_splits_imagery(self) -> None:
+        from src.evaluation.validation import compute_validation_metrics
+
+        df = pd.DataFrame([
+            # Road rows: 1 unknown (must be excluded from negatives), 1 street-level yes/yes, 1 aerial no/no
+            {
+                "sample_domain": "road_sidewalk_inference",
+                "feature_id": "r_unk",
+                "confidence_stratum": "low",
+                "predicted_sidewalk_exists": "unknown",
+                "ground_truth_sidewalk_exists": "yes",
+                "auditor_notes": "[mapillary:1] clearly has sidewalk",
+            },
+            {
+                "sample_domain": "road_sidewalk_inference",
+                "feature_id": "r_street_tp",
+                "confidence_stratum": "high",
+                "predicted_sidewalk_exists": "yes",
+                "ground_truth_sidewalk_exists": "yes",
+                "auditor_notes": "[kartaview:2] sidewalk verified",
+            },
+            {
+                "sample_domain": "road_sidewalk_inference",
+                "feature_id": "r_aerial_tn",
+                "confidence_stratum": "medium",
+                "predicted_sidewalk_exists": "no",
+                "ground_truth_sidewalk_exists": "no",
+                "auditor_notes": "aerial z19 crop only",
+            },
+            # Footway rows: 1 street-level FP, 1 aerial TN
+            {
+                "sample_domain": "footway_accessibility",
+                "feature_id": "f_street_fp",
+                "confidence_stratum": "high",
+                "predicted_accessibility_class": "verified_wheelchair",
+                "ground_truth_accessible": "no",
+                "auditor_notes": "[traffy:9] vendor blocks path",
+            },
+            {
+                "sample_domain": "footway_accessibility",
+                "feature_id": "f_aerial_tn",
+                "confidence_stratum": "low",
+                "predicted_accessibility_class": "walkable_unverified",
+                "ground_truth_accessible": "no",
+                "auditor_notes": "aerial z19 crop only",
+            },
+        ])
+
+        metrics = compute_validation_metrics(df)
+        rd = metrics["road_sidewalk_inference"]
+        assert rd["n_predicted_unknown"] == 1
+        assert rd["n_labeled"] == 2
+        assert rd["tp"] == 1
+        assert rd["tn"] == 1
+        assert rd["fn"] == 0
+
+        assert metrics["street_level_only"]["n_rows"] == 3
+        assert metrics["aerial_only"]["n_rows"] == 2
+        assert "high" in metrics["footway_by_confidence_stratum"]
+        assert "by_confidence_stratum" in metrics
+        assert isinstance(metrics.get("interpretation_note"), str) and len(metrics["interpretation_note"]) > 20
+
+    def test_aggregate_unique_traffy_lcc_and_scoring_decoupling(self) -> None:
+        from shapely.geometry import Polygon
+
+        from src.accessibility.aggregate import aggregate_by_district
+        from src.accessibility.score import compute_district_accessibility_scores
+
+        poly = Polygon([(100.53, 13.72), (100.55, 13.72), (100.55, 13.74), (100.53, 13.74)])
+        districts = gpd.GeoDataFrame(
+            [{"osm_id": 1, "name": "เขตทดสอบ", "name_en": "Test Dist", "district_name_en": "Test Dist", "geometry": poly}],
+            crs="EPSG:4326",
+        )
+        # Two connected wheelchair footways (~550 m each = ~1.1 km) + one disconnected cycleway
+        footways = gpd.GeoDataFrame(
+            [
+                {
+                    "feature_id": "fw_a",
+                    "target_type": "sidewalk",
+                    "surface": "concrete",
+                    "width_m": 2.0,
+                    "width_status": "measured",
+                    "wheelchair": "yes",
+                    "traffy_obstacle_count": 2,
+                    "traffy_open_count": 2,
+                    "accessibility_evidence_class": "verified_wheelchair",
+                    "geometry": LineString([(100.535, 13.730), (100.540, 13.730)]),
+                },
+                {
+                    "feature_id": "fw_b",
+                    "target_type": "sidewalk",
+                    "surface": "concrete",
+                    "width_m": 2.0,
+                    "width_status": "measured",
+                    "wheelchair": "yes",
+                    "traffy_obstacle_count": 2,
+                    "traffy_open_count": 2,
+                    "accessibility_evidence_class": "verified_wheelchair",
+                    "geometry": LineString([(100.540, 13.730), (100.545, 13.730)]),
+                },
+                {
+                    "feature_id": "fw_iso_bar",
+                    "target_type": "sidewalk",
+                    "surface": "concrete",
+                    "width_m": 1.0,
+                    "width_status": "measured",
+                    "wheelchair": "no",
+                    "traffy_obstacle_count": 0,
+                    "traffy_open_count": 0,
+                    "accessibility_evidence_class": "confirmed_barrier",
+                    "geometry": LineString([(100.535, 13.735), (100.537, 13.735)]),
+                },
+                {
+                    "feature_id": "cw_1",
+                    "target_type": "cycleway",
+                    "surface": "asphalt",
+                    "width_m": 2.5,
+                    "width_status": "measured",
+                    "wheelchair": "unknown",
+                    "accessibility_evidence_class": "bicycle_or_shared_support",
+                    "geometry": LineString([(100.532, 13.725), (100.548, 13.725)]),
+                },
+            ],
+            crs="EPSG:4326",
+        )
+        # 1 unique open Traffy ticket (even though footways claim 2+2=4 snapped hits!), 1 closed, 1 OSM, 1 CV
+        traffy_obs = gpd.GeoDataFrame(
+            [
+                {"id": "t_open_1", "source": "traffy", "is_open": 1, "geometry": Point(100.540, 13.730)},
+                {"id": "t_closed_1", "source": "traffy", "is_open": 0, "geometry": Point(100.541, 13.730)},
+                {"id": "osm_1", "source": "osm", "is_open": 1, "geometry": Point(100.542, 13.730)},
+                {"id": "cv_1", "source": "cv", "is_open": 1, "geometry": Point(100.543, 13.730)},
+            ],
+            crs="EPSG:4326",
+        )
+        roads = gpd.GeoDataFrame(
+            [
+                {"feature_id": "rd_1", "highway": "primary", "sidewalk": "unknown", "geometry": LineString([(100.533, 13.728), (100.547, 13.728)])},
+                {"feature_id": "rd_2", "highway": "primary", "sidewalk": "yes", "geometry": LineString([(100.533, 13.732), (100.547, 13.732)])},
+            ],
+            crs="EPSG:4326",
+        )
+        empty = gpd.GeoDataFrame(geometry=[], crs="EPSG:4326")
+        agg = aggregate_by_district({
+            "districts": districts,
+            "footways": footways,
+            "crossings": empty,
+            "stairs": empty,
+            "barriers": empty,
+            "roads": roads,
+            "traffy_obstacles": traffy_obs,
+        })
+        assert int(agg.loc[0, "traffy_open_unique_count"]) == 1
+        assert 0.5 < float(agg.loc[0, "wheelchair_lcc_ratio"]) < 1.0
+        assert float(agg.loc[0, "pedestrian_lcc_ratio"]) >= float(agg.loc[0, "wheelchair_lcc_ratio"])
+
+        scored = compute_district_accessibility_scores(agg)
+        # Bayesian-shrunk known arterial ratio: (1 + 2.5) / (1 + 0 + 5) = 0.5833 -> must NOT crush unknown to 0!
+        assert float(scored.loc[0, "subscore_coverage"]) > 45.0
+
+        # Open Traffy reduces subscore_barrier_free vs zero open Traffy
+        agg_no_traffy = agg.copy()
+        agg_no_traffy["traffy_open_unique_count"] = 0
+        agg_no_traffy["traffy_open_count"] = 0
+        scored_no_traffy = compute_district_accessibility_scores(agg_no_traffy)
+        assert float(scored.loc[0, "subscore_barrier_free"]) < float(scored_no_traffy.loc[0, "subscore_barrier_free"])
+
+        # Fallback continuity works when wheelchair_lcc_ratio is absent
+        agg_no_lcc = agg.drop(columns=["wheelchair_lcc_ratio"])
+        scored_no_lcc = compute_district_accessibility_scores(agg_no_lcc)
+        assert float(scored_no_lcc.loc[0, "subscore_continuity"]) > 0.0
+
+        # Strict 0% bicycle contamination check on wheelchair_accessibility_score
+        agg_bike_boost = agg.copy()
+        agg_bike_boost["bicycle_shared_segments"] = 999
+        agg_bike_boost["bicycle_shared_km"] = 50.0
+        agg_bike_boost["cycleway_length_km"] = 50.0
+        agg_bike_boost["road_cycleway_segments"] = 500
+        scored_bike = compute_district_accessibility_scores(agg_bike_boost)
+        assert float(scored_bike.loc[0, "wheelchair_accessibility_score"]) == float(
+            scored.loc[0, "wheelchair_accessibility_score"]
+        )
+
+    def test_blocked_cv_detection_preserves_narrow_barrier_width(self) -> None:
+        import pytest
+
+        from src.accessibility.rules import apply_rules_to_footways
+        from src.computer_vision.fusion import _apply_real_cv_detections_to_footways
+
+        def make_fw(fid: str, y: float, traffy_open: int = 0) -> dict:
+            return {
+                "feature_id": fid,
+                "target_type": "sidewalk",
+                "surface": "concrete",
+                "width_m": None,
+                "width_status": "unknown",
+                "wheelchair": "unknown",
+                "kerb": "unknown",
+                "has_curb_ramp": False,
+                "curb_ramp_node_count": 0,
+                "traffy_open_count": traffy_open,
+                "wheelchair_evidence_source": "osm_explicit",
+                "accessibility_evidence_class": "walkable_unverified",
+                "geometry": LineString([(100.530, y), (100.531, y)]),
+            }
+
+        fw = gpd.GeoDataFrame(
+            [
+                make_fw("fw_blk_obs_narrow", 13.7300),
+                make_fw("fw_blk_flag_narrow", 13.7310),
+                make_fw("fw_blk_pass_narrow", 13.7320),
+                make_fw("fw_traffy_narrow", 13.7330, traffy_open=2),
+                make_fw("fw_blk_wide", 13.7340),
+            ],
+            crs="EPSG:4326",
+        )
+        cv = gpd.GeoDataFrame(
+            [
+                {"has_curb_ramp": True, "estimated_width_m": 0.8, "obstacle_count": 1, "blocked_walkway": False, "passable_prob": 0.9, "geometry": Point(100.5305, 13.7300)},
+                {"has_curb_ramp": True, "estimated_width_m": 0.8, "obstacle_count": 0, "blocked_walkway": True, "passable_prob": 0.9, "geometry": Point(100.5305, 13.7310)},
+                {"has_curb_ramp": True, "estimated_width_m": 0.8, "obstacle_count": 0, "blocked_walkway": False, "passable_prob": 0.3, "geometry": Point(100.5305, 13.7320)},
+                {"has_curb_ramp": True, "estimated_width_m": 0.8, "obstacle_count": 0, "blocked_walkway": False, "passable_prob": 0.95, "geometry": Point(100.5305, 13.7330)},
+                {"has_curb_ramp": True, "estimated_width_m": 2.2, "obstacle_count": 1, "blocked_walkway": False, "passable_prob": 0.9, "geometry": Point(100.5305, 13.7340)},
+            ],
+            crs="EPSG:4326",
+        )
+
+        fused = _apply_real_cv_detections_to_footways(fw, cv, snap_tolerance_m=15.0)
+        ruled = apply_rules_to_footways(fused).set_index("feature_id")
+
+        for nid in ("fw_blk_obs_narrow", "fw_blk_flag_narrow", "fw_blk_pass_narrow", "fw_traffy_narrow"):
+            assert float(ruled.loc[nid, "width_m"]) == pytest.approx(0.8)
+            assert ruled.loc[nid, "width_status"] == "cv_measured"
+            assert ruled.loc[nid, "accessibility_tier"] == "confirmed_barrier"
+            assert ruled.loc[nid, "tier_reason"] == "width_below_1_50m_regulation"
+            assert ruled.loc[nid, "accessibility_evidence_class"] == "inaccessible"
+            assert bool(ruled.loc[nid, "cv_curb_ramp"]) is False
+
+        assert bool(ruled.loc["fw_blk_wide", "cv_obstacle_blocked"]) is True
+        assert pd.isna(ruled.loc["fw_blk_wide", "width_m"])
+        assert ruled.loc["fw_blk_wide", "accessibility_evidence_class"] != "verified_wheelchair"
+
+    def test_pedestrian_mall_living_street_labeled_inferred_not_osm_explicit(self) -> None:
+        from src.accessibility.rules import apply_rules_to_footways
+
+        fw = gpd.GeoDataFrame(
+            [
+                {
+                    "feature_id": "ped_mall_unk",
+                    "target_type": "pedestrian_mall",
+                    "surface": "paving_stones",
+                    "wheelchair": "unknown",
+                    "width_m": None,
+                    "width_status": "unknown",
+                    "has_curb_ramp": False,
+                    "kerb": "unknown",
+                    "geometry": LineString([(100.530, 13.730), (100.531, 13.730)]),
+                },
+                {
+                    "feature_id": "living_unk",
+                    "target_type": "living_street",
+                    "surface": "asphalt",
+                    "wheelchair": "unknown",
+                    "width_m": None,
+                    "width_status": "unknown",
+                    "has_curb_ramp": False,
+                    "kerb": "unknown",
+                    "geometry": LineString([(100.530, 13.731), (100.531, 13.731)]),
+                },
+                {
+                    "feature_id": "exp_wc_yes",
+                    "target_type": "sidewalk",
+                    "surface": "concrete",
+                    "wheelchair": "yes",
+                    "width_m": None,
+                    "width_status": "unknown",
+                    "has_curb_ramp": False,
+                    "kerb": "unknown",
+                    "geometry": LineString([(100.530, 13.732), (100.531, 13.732)]),
+                },
+            ],
+            crs="EPSG:4326",
+        )
+        ruled = apply_rules_to_footways(fw).set_index("feature_id")
+        for inf_id in ("ped_mall_unk", "living_unk"):
+            assert ruled.loc[inf_id, "accessibility_evidence_class"] == "verified_wheelchair"
+            assert ruled.loc[inf_id, "wheelchair_evidence_source"] == "osm_inferred_pedestrian_street"
+        assert ruled.loc["exp_wc_yes", "accessibility_evidence_class"] == "verified_wheelchair"
+        assert ruled.loc["exp_wc_yes", "wheelchair_evidence_source"] == "osm_explicit"
+
+
+class TestObstaclesAndRoutingHardeningGuardrails:
+    """Regression guardrails for Orders 1, 4 (SQLite filter), and 5: obstacle quotas, Traffy filter, and routing."""
+
+    def test_sample_obstacles_balanced_quotas_and_traffy_after_normalization(self, tmp_path) -> None:
+        import sqlite3
+
+        from src.network.multimodal_router import (
+            _is_traffy_after_cv_row,
+            query_obstacles_sqlite,
+            sample_obstacles_summary,
+        )
+
+        assert _is_traffy_after_cv_row("cv_1", "cv", "detected", "CV detected (traffy_after): clear", "") is True
+        assert _is_traffy_after_cv_row("cv_2", "cv", "detected", "CV detected: vendor stall", "") is False
+
+        obs_db = tmp_path / "obs_balance.sqlite"
+        conn = sqlite3.connect(obs_db)
+        conn.execute(
+            "CREATE TABLE obstacles(id TEXT PRIMARY KEY, source TEXT, category TEXT, district_name_en TEXT, "
+            "state TEXT, timestamp TEXT, description TEXT, photo_url TEXT, lat REAL, lon REAL, severity REAL, is_open INTEGER)"
+        )
+        rows = []
+        districts = ["Pathum Wan", "Bang Rak", "Khlong Toei", "Ratchathewi", "unknown", "bangkok"]
+        for i in range(60):
+            d = districts[i % len(districts)]
+            rows.append((f"to_{i}", "traffy", "vendor_encroachment", d, "open", f"2026-10-{(i%28)+1:02d}", "Open stall", "", 13.73 + i*1e-4, 100.54, 0.85, 1))
+        for i in range(40):
+            d = districts[i % len(districts)]
+            rows.append((f"tc_{i}", "traffy", "vendor_encroachment", d, "closed", f"2026-09-{(i%28)+1:02d}", "Closed stall", "", 13.74 + i*1e-4, 100.54, 0.38, 0))
+        for i in range(30):
+            d = districts[i % len(districts)]
+            rows.append((f"osm_{i}", "osm", "unramped_stairs", d, "mapped_barrier", "", "Stairs", "", 13.75 + i*1e-4, 100.54, 0.90, 1))
+        for i in range(25):
+            d = districts[i % len(districts)]
+            rows.append((f"cv_ok_{i}", "cv", "damaged_or_uneven_pavement", d, "detected", "2026-10-10", "CV detected: crack", "", 13.76 + i*1e-4, 100.54, 0.75, 1))
+        for i in range(15):
+            rows.append((f"cv_after_{i}", "cv", "vendor_encroachment", "Pathum Wan", "detected", "2026-10-11", "CV detected (traffy_after): post fix", "", 13.765 + i*1e-4, 100.54, 0.70, 1))
+        conn.executemany("INSERT INTO obstacles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
+        conn.commit()
+        conn.close()
+
+        # query_obstacles_sqlite with open_only=True excludes traffy_after and normalizes district
+        open_cv = query_obstacles_sqlite(obs_db, 13.7, 100.5, 13.8, 100.6, source="cv", open_only=True, limit=25)
+        assert len(open_cv) == 25
+        assert all("traffy_after" not in r["description"].lower() for r in open_cv)
+        assert all(r["is_open"] is True for r in open_cv)
+        assert all(r["district_name_en"].lower() not in ("unknown", "bangkok") for r in open_cv)
+
+        # open_only=False keeps traffy_after rows but normalizes is_open=False & state='resolved_after_photo'
+        all_cv = query_obstacles_sqlite(obs_db, 13.7, 100.5, 13.8, 100.6, source="cv", open_only=False, limit=100)
+        after_rows = [r for r in all_cv if "traffy_after" in r["description"].lower()]
+        assert len(after_rows) == 15
+        assert all(r["is_open"] is False and r["state"] == "resolved_after_photo" for r in after_rows)
+
+        # sample_obstacles_summary produces balanced quotas, zero 'unknown' districts, zero traffy_after open
+        summary = sample_obstacles_summary(sqlite_path=obs_db, bangkok_layers=None, limit=60)
+        assert summary["source_counts"] == {"traffy": 100, "cv": 40, "osm": 30, "total": 170}
+        items = summary["obstacles"]
+        assert len(items) == 60
+        t_open = [x for x in items if x["source"] == "traffy" and x["is_open"]]
+        t_closed = [x for x in items if x["source"] == "traffy" and not x["is_open"]]
+        osm_items = [x for x in items if x["source"] == "osm"]
+        cv_items = [x for x in items if x["source"] == "cv"]
+        assert len(t_open) > 0 and len(t_closed) > 0
+        assert len(t_open) + len(t_closed) >= 30
+        assert len(osm_items) >= 12
+        assert len(cv_items) >= 10
+        assert all(x["district_name_en"].lower() not in ("unknown", "bangkok") for x in items)
+        assert all(not ("traffy_after" in x["description"].lower() and x["is_open"]) for x in cv_items)
+
+    def test_load_traffy_sqlite_filter_and_resolved_only_zero_severity(self, tmp_path) -> None:
+        import sqlite3
+
+        from src.data.traffy import load_traffy_obstacles, snap_traffy_to_segments
+
+        obs_db = tmp_path / "mixed.sqlite"
+        conn = sqlite3.connect(obs_db)
+        conn.execute(
+            "CREATE TABLE obstacles(id TEXT PRIMARY KEY, source TEXT, category TEXT, district_name_en TEXT, "
+            "state TEXT, timestamp TEXT, description TEXT, photo_url TEXT, lat REAL, lon REAL, severity REAL, is_open INTEGER)"
+        )
+        conn.executemany(
+            "INSERT INTO obstacles VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                ("t1", "traffy", "vendor_encroachment", "Pathum Wan", "open", "2026-10-01", "Open", "", 13.73, 100.54, 0.85, 1),
+                ("t2", "traffy_fondue_csv", "damaged_or_uneven_pavement", "Pathum Wan", "closed", "2026-09-01", "Fixed", "", 13.731, 100.54, 0.80, 0),
+                ("o1", "osm", "unramped_stairs", "Pathum Wan", "mapped_barrier", "", "Stairs", "", 13.732, 100.54, 0.90, 1),
+                ("c1", "cv", "vendor_encroachment", "Pathum Wan", "detected", "2026-10-02", "CV", "", 13.733, 100.54, 0.75, 1),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+        only_traffy = load_traffy_obstacles(obs_db, source_filter="traffy")
+        assert set(only_traffy["source"].str.lower()) == {"traffy", "traffy_fondue_csv"}
+        assert len(only_traffy) == 2
+
+        all_obs = load_traffy_obstacles(obs_db, source_filter="all")
+        assert len(all_obs) == 4
+
+        # snap_traffy_to_segments sets eff_sev == 0.0 for resolved-only tickets while preserving historical count
+        seg = gpd.GeoDataFrame(
+            [{"feature_id": "s1", "geometry": LineString([(100.539, 13.730), (100.541, 13.730)])}],
+            crs="EPSG:4326",
+        )
+        resolved_only = gpd.GeoDataFrame(
+            [{
+                "id": "t_res",
+                "source": "traffy",
+                "category": "vendor_encroachment",
+                "state": "closed",
+                "is_open": False,
+                "severity": 0.90,
+                "geometry": Point(100.540, 13.730),
+            }],
+            crs="EPSG:4326",
+        )
+        snapped = snap_traffy_to_segments(resolved_only, seg, max_dist_m=25.0)
+        assert int(snapped.loc[0, "traffy_obstacle_count"]) == 1
+        assert int(snapped.loc[0, "traffy_open_count"]) == 0
+        assert float(snapped.loc[0, "traffy_severity"]) == 0.0
+        assert snapped.loc[0, "traffy_top_category"] == "vendor_encroachment"
+
+    def test_router_blocks_unsafe_arterial_connectors_penalizes_tertiary_zeroes_resolved_obs_and_skips_components(self, tmp_path) -> None:
+        import json
+        import sqlite3
+
+        import pytest
+
+        from src.network.build_graph import (
+            TERTIARY_ROAD_CONN_WC_PENALTY,
+            UNSAFE_WC_ROAD_CONNECTOR_HIGHWAYS,
+            build_pedestrian_graph,
+        )
+        from src.network.multimodal_router import BangkokMultimodalRouter
+
+        # 1. build_graph.py blocks unsafe arterial road connectors and penalizes tertiary connectors
+        net_gdf = gpd.GeoDataFrame(
+            [
+                {
+                    "feature_id": "rc_primary",
+                    "target_type": "road_connector",
+                    "highway": "primary",
+                    "is_road_connector": True,
+                    "wheelchair_traversable": True,
+                    "geometry": LineString([(100.530, 13.730), (100.531, 13.730)]),
+                },
+                {
+                    "feature_id": "rc_tertiary",
+                    "target_type": "road_connector",
+                    "highway": "tertiary",
+                    "is_road_connector": True,
+                    "wheelchair_traversable": True,
+                    "geometry": LineString([(100.531, 13.730), (100.532, 13.730)]),
+                },
+                {
+                    "feature_id": "fw_plain",
+                    "target_type": "sidewalk",
+                    "highway": "footway",
+                    "is_road_connector": False,
+                    "wheelchair_traversable": True,
+                    "geometry": LineString([(100.532, 13.730), (100.533, 13.730)]),
+                },
+            ],
+            crs="EPSG:4326",
+        )
+        G = build_pedestrian_graph(net_gdf, snap_tolerance_m=2.0)
+        by_fid = {d.get("feature_id"): d for _, _, d in G.edges(data=True)}
+        assert "primary" in UNSAFE_WC_ROAD_CONNECTOR_HIGHWAYS
+        assert by_fid["rc_primary"]["wheelchair_traversable"] is False
+        assert by_fid["rc_tertiary"]["wheelchair_traversable"] is True
+        assert by_fid["rc_tertiary"]["weight_wheelchair"] > by_fid["fw_plain"]["weight_wheelchair"] * (TERTIARY_ROAD_CONN_WC_PENALTY - 0.5)
+
+        # 2. BangkokMultimodalRouter SQLite loading:
+        #    - blocks primary is_road_conn=1
+        #    - keeps primary is_road_conn=0 (road_with_sidewalk) allowed
+        #    - penalizes tertiary is_road_conn=1 by 2.5x + emits warning
+        #    - zeroes resolved-only obs_sev (0.38 <= 0.45) while keeping active obs_sev (0.95)
+        #    - builds O(1) _mode_comp IDs so disconnected nodes fail fast
+        graph_db = tmp_path / "router_hardening.sqlite"
+        conn = sqlite3.connect(graph_db)
+        conn.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute("CREATE TABLE nodes(id INTEGER PRIMARY KEY, lat REAL, lon REAL, x REAL, y REAL)")
+        conn.execute(
+            "CREATE TABLE edges(id INTEGER PRIMARY KEY, u INTEGER, v INTEGER, length_m REAL, name TEXT, "
+            "highway TEXT, surface TEXT, width_m REAL, ev_class TEXT, wc_ok INTEGER, bike_ok INTEGER, amb_ok INTEGER, "
+            "w_wc REAL, w_bike REAL, w_amb REAL, obs_sev REAL, obs_cats TEXT, is_stair INTEGER, is_road_conn INTEGER, coords_json TEXT)"
+        )
+        # Component 1: 0 --(primary rc, BLOCKED)--> 1; 0 --(primary sidewalk, OK, obs=0.38 ZEROED)--> 2 --(tertiary rc, 2.5x, obs=0.95)--> 3
+        # Component 2 (isolated): 4 --(footway, OK)--> 5
+        nodes = [
+            (0, 13.7300, 100.5300, 665400.0, 1518200.0),
+            (1, 13.7300, 100.5310, 665510.0, 1518200.0),
+            (2, 13.7310, 100.5300, 665400.0, 1518310.0),
+            (3, 13.7310, 100.5310, 665510.0, 1518310.0),
+            (4, 13.7400, 100.5400, 666500.0, 1519300.0),
+            (5, 13.7400, 100.5410, 666610.0, 1519300.0),
+        ]
+        edges = [
+            (10, 0, 1, 110.0, "Rama IV Rd", "primary", "asphalt", None, "road_connector", 1, 1, 1, 110.0, 110.0, 110.0, 0.0, "", 0, 1, json.dumps([[13.7300, 100.5300], [13.7300, 100.5310]])),
+            (11, 0, 2, 110.0, "Sathorn Sidewalk", "primary", "concrete", 2.0, "road_with_sidewalk", 1, 1, 1, 110.0, 110.0, 110.0, 0.38, "vendor_encroachment", 0, 0, json.dumps([[13.7300, 100.5300], [13.7310, 100.5300]])),
+            (12, 2, 3, 110.0, "Minor Soi", "tertiary", "asphalt", None, "road_connector", 1, 1, 1, 110.0, 110.0, 110.0, 0.95, "blocked_sidewalk", 0, 1, json.dumps([[13.7310, 100.5300], [13.7310, 100.5310]])),
+            (13, 4, 5, 110.0, "Isolated Path", "footway", "concrete", 2.0, "verified_wheelchair", 1, 1, 1, 110.0, 110.0, 110.0, 0.0, "", 0, 0, json.dumps([[13.7400, 100.5400], [13.7400, 100.5410]])),
+        ]
+        conn.executemany("INSERT INTO nodes VALUES (?, ?, ?, ?, ?)", nodes)
+        conn.executemany("INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", edges)
+        conn.commit()
+        conn.close()
+
+        router = BangkokMultimodalRouter(sqlite_path=graph_db, npz_path=tmp_path / "missing.npz", geojson_path=tmp_path / "missing.geojson")
+        assert router.engine == "sqlite_astar"
+
+        # Verify edge flags & weights in adjacency list
+        e0_map = {e[1]: e for e in router.adj[0]}
+        assert not (e0_map[10][7] & router.FLAG_WC_OK)  # primary is_road_conn=1 blocked
+        assert bool(e0_map[11][7] & router.FLAG_WC_OK)  # primary is_road_conn=0 allowed
+        assert e0_map[11][6] == 0.0  # obs_sev 0.38 <= 0.45 zeroed out
+
+        e2_map = {e[1]: e for e in router.adj[2]}
+        assert e2_map[12][3] == pytest.approx(110.0 * TERTIARY_ROAD_CONN_WC_PENALTY)
+        assert e2_map[12][6] == pytest.approx(0.95)  # active barrier preserved
+
+        # Connected-component IDs separate node 0 from node 1 (wc blocked) and node 4 (isolated)
+        wc_comp = router._mode_comp["wheelchair"]
+        assert wc_comp[0] > 0
+        assert wc_comp[0] == wc_comp[2] == wc_comp[3]
+        assert wc_comp[0] != wc_comp[1]
+        assert wc_comp[0] != wc_comp[4]
+
+        # Routing 0 -> 3 traverses resolved-only edge 11 (0 counted obs) + tertiary/active edge 12 (warned + 1 obs)
+        res = router.route((13.7300, 100.5300), (13.7310, 100.5310), mode="wheelchair")
+        assert res["reachable_wheelchair"] is True
+        wc_info = res["wheelchair"]
+        assert wc_info["obstacle_exposure_count"] == 1
+        assert any("tertiary roadway connectors" in w.lower() for w in wc_info["warnings"])
+        assert any("passes 1 segment(s) with reported" in w.lower() for w in wc_info["warnings"])
+
+        # O(1) component skipping: disconnected candidate pairs never invoke _run_astar
+        astar_calls = []
+        orig_astar = router._run_astar
+        router._run_astar = lambda *a, **kw: (astar_calls.append(a), orig_astar(*a, **kw))[1]
+        try:
+            path, _, _ = router._find_mode_route(
+                [(0, 0.0), (2, 110.0)], [(4, 0.0), (5, 110.0)], mode="wheelchair", avoid_obstacles=True
+            )
+            assert path is None
+            assert len(astar_calls) == 0
+        finally:
+            router._run_astar = orig_astar
