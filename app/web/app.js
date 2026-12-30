@@ -212,7 +212,7 @@
 
   function getTier(displayScore) {
     if (displayScore >= 60) {
-      return { key: "better", label: "Higher relative access", short: "Higher", range: "60–75", fill: "#0369a1", stroke: "#0c4a6e", pillClass: "tier-better" };
+      return { key: "better", label: "Higher relative access", short: "Higher", range: "60+", fill: "#0369a1", stroke: "#0c4a6e", pillClass: "tier-better" };
     }
     if (displayScore >= 50) {
       return { key: "moderate", label: "Moderate", short: "Moderate", range: "50–59", fill: "#7dd3fc", stroke: "#0284c7", pillClass: "tier-moderate" };
@@ -292,16 +292,16 @@
 
   // Hydrate Hero Snapshot Cards & Footer from real datasets
   (() => {
-    const totalFootKm = Number(EVAL_SUMMARY.total_footway_length_km || 3105.08);
-    const wcKm = Number(EVAL_SUMMARY.verified_wheelchair_km || 77.88);
-    const bikeKm = Number(EVAL_SUMMARY.bicycle_shared_evidence_km || 534.26);
+    const totalFootKm = Number(EVAL_SUMMARY.total_footway_length_km || 3056.8);
+    const wcKm = Number(EVAL_SUMMARY.verified_wheelchair_km || 44.1);
+    const bikeKm = Number(EVAL_SUMMARY.bicycle_shared_evidence_km || 495.71);
     const unverifiedKm = Math.max(0, totalFootKm - wcKm - bikeKm);
     const wcPct = totalFootKm > 0 ? ((wcKm / totalFootKm) * 100).toFixed(1) : "0.0";
-    const widthMissingPct = Math.round(Number(ERROR_AUDIT?.attribute_missingness_pct?.footway_width_unknown_pct ?? 98));
+    const widthMissingPct = Math.round(Number(ERROR_AUDIT?.attribute_missingness_pct?.footway_width_unknown_pct ?? 95));
     const kerbMissingPct = Math.round(Number(ERROR_AUDIT?.attribute_missingness_pct?.crossing_kerb_unknown_pct ?? 100));
     const totalStairs = Number(EVAL_SUMMARY.total_stair_segments || 2656);
     const totalCrossings = Number(EVAL_SUMMARY.total_crossings || 17673);
-    const narrowCount = Number(EVAL_SUMMARY.sub_1_50m_barriers_detected || 543);
+    const narrowCount = Number(EVAL_SUMMARY.sub_1_50m_barriers_detected || 730);
     const traffyTotal = Number(SAFE_TRAFFY_SUMMARY?.total_obstacles ?? SAFE_OBSTACLES_META?.source_counts?.traffy ?? 0);
     const traffyOpen = Number(SAFE_TRAFFY_SUMMARY?.open_obstacles ?? 0);
     const cvCount = Number(SAFE_OBSTACLES_META?.source_counts?.cv ?? 0);
@@ -527,8 +527,15 @@
       const p = f.properties || {};
       const widthText = p.width_m ? ` · ${Number(p.width_m).toFixed(1)} m wide` : "";
       const surf = p.surface && p.surface !== "unknown" ? ` · ${String(p.surface).replace(/_/g, " ")}` : "";
+      const openTraffy = Number(p.traffy_open_count || 0);
+      const srcTag = p.wheelchair_evidence_source === "osm_inferred_pedestrian_street"
+        ? "Inferred pedestrian street"
+        : (p.wheelchair_evidence_source === "osm_explicit" ? "Explicit OSM tag" : "Verified path");
+      const traffyWarn = openTraffy > 0
+        ? `<div class="tip-sub" style="color:#b45309;"><strong>Caution:</strong> ${openTraffy} open Traffy report(s) nearby.</div>`
+        : `<div class="tip-sub">Still check locally for temporary barriers.</div>`;
       l.bindTooltip(
-        `<strong>Verified path</strong><div class="tip-sub">${esc(p.name || "Accessible footpath")}${esc(widthText)}${esc(surf)}</div><div class="tip-sub">Still check locally for temporary barriers.</div>`,
+        `<strong>${esc(srcTag)}</strong><div class="tip-sub">${esc(p.name || "Accessible footpath")}${esc(widthText)}${esc(surf)}</div>${traffyWarn}`,
         { className: "bkk-tooltip", sticky: true }
       );
     }
@@ -945,18 +952,18 @@
     const verPct = totalKm > 0 ? Math.round((verKm / totalKm) * 100) : 0;
     const stairsCnt = Number(p.unramped_barrier_stairs ?? p.stair_segments ?? 0);
     const narrowCnt = Number(p.narrow_barrier_segments || 0);
-    const openReports = Number(p.traffy_open_count || 0);
+    const openReports = Number(p.traffy_open_unique_count ?? p.traffy_open_count ?? 0);
     const totalReports = Number(p.traffy_obstacle_count || 0);
 
     el("dcTakeaway").textContent =
       `Of ${formatKm(totalKm)} of mapped footpaths, ${formatKm(verKm)} (~${verPct}%) have verified width or curb records. ` +
-      `There are ${stairsCnt} un-ramped stairways, ${narrowCnt} narrow (<1.5 m) segments, and ${openReports.toLocaleString("en-US")} open citizen barrier reports in this district.`;
+      `There are ${stairsCnt} un-ramped stairways, ${narrowCnt} narrow (<1.5 m) segments, and ${openReports.toLocaleString("en-US")} unique open citizen barrier reports in this district.`;
 
     el("dcStatsGrid").innerHTML = [
       { label: "Verified paths", val: formatKm(verKm), sub: `of ${formatKm(totalKm)} mapped` },
       { label: "Stairs & narrow (<1.5 m)", val: `${stairsCnt + narrowCnt}`, sub: `${stairsCnt} stairs · ${narrowCnt} narrow` },
       { label: "Crossings", val: `${Number(p.crossing_count || 0).toLocaleString("en-US")}`, sub: `${Number(p.signalized_crossings || 0)} signalized` },
-      { label: "Reported street barriers", val: `${openReports.toLocaleString("en-US")} open`, sub: `${totalReports.toLocaleString("en-US")} total reports` }
+      { label: "Reported street barriers", val: `${openReports.toLocaleString("en-US")} open`, sub: `${totalReports.toLocaleString("en-US")} seg-linked hits` }
     ].map((s) => `
       <div class="dc-stat-box">
         <span class="dc-stat-label">${esc(s.label)}</span>
@@ -966,11 +973,11 @@
     `).join("");
 
     const subscores = [
-      { id: "tip-cont", label: "Step-free network (25%)", val: getDisplayScore(p.subscore_continuity), help: "How connected mapped footpaths remain when stairways are removed." },
+      { id: "tip-cont", label: "Step-free network (25%)", val: getDisplayScore(p.subscore_continuity), help: "Blends real largest-connected-component (LCC) wheelchair continuity (50%), walkable-vs-stair share (35%), and step-free rate (15%)." },
       { id: "tip-cross", label: "Crossing safety (20%)", val: getDisplayScore(p.subscore_crossings), help: "Share of crossings with signals, markings, lowered curbs, and tactile paving." },
-      { id: "tip-bar", label: "Stair & obstacle freedom (20%)", val: getDisplayScore(p.subscore_barrier_free), help: "Density of un-ramped stairways and narrow (<1.5 m) barriers per km." },
-      { id: "tip-ver", label: "Verified paths (20%)", val: getDisplayScore(p.subscore_verified_wheelchair), help: "Share of paths confirmed ≥1.5 m wide, smooth, or ramped/flush." },
-      { id: "tip-cov", label: "Sidewalk coverage (15%)", val: getDisplayScore(p.subscore_coverage), help: "Share of arterial roads with confirmed sidewalks and footpath density." }
+      { id: "tip-bar", label: "Stair & obstacle freedom (20%)", val: getDisplayScore(p.subscore_barrier_free), help: "Per-km penalties for un-ramped stairways, narrow (<1.5 m) barriers, physical obstacles, and deduplicated open Traffy barrier reports." },
+      { id: "tip-ver", label: "Verified paths (20%)", val: getDisplayScore(p.subscore_verified_wheelchair), help: "Share of paths confirmed ≥1.5 m wide, smooth, or ramped/flush (strictly excluding bike lanes; 72 non-CV verified segments citywide still carry open Traffy reports)." },
+      { id: "tip-cov", label: "Known arterial sidewalk-tag ratio (15%)", val: getDisplayScore(p.subscore_coverage), help: "Bayesian-shrunk share of known arterial roads with confirmed sidewalks (80%; ~49% remain unknown, flattened by prior) plus log-damped footway-to-road ratio (20%)." }
     ];
     el("dcSubscores").innerHTML = subscores.map((s) => `
       <div>
@@ -1168,7 +1175,8 @@
       });
       renderObstacleMarkersAndList(filtered);
       if (obsStatusNote) {
-        obsStatusNote.textContent = `Showing ${filtered.length} sample barrier(s) in view (run local server for all 45,673 records).`;
+        const totalAll = Number(SAFE_OBSTACLES_META?.source_counts?.total ?? 45673).toLocaleString("en-US");
+        obsStatusNote.textContent = `Showing ${filtered.length} sample barrier(s) in view (run local server for all ${totalAll} records).`;
       }
     };
     if (obsSummaryLoaded || window.__OBSTACLES_SUMMARY) {
@@ -1474,18 +1482,22 @@
     const boundsPts = [];
 
     if (r.ambulatory?.coords_segments) {
+      const ambHtml = `<strong>Shortest walk</strong><div class="tip-sub">${esc(formatMeters(r.ambulatory.distance_m))} · ${esc(r.ambulatory.stairs_traversed || 0)} stair(s)</div>`;
       r.ambulatory.coords_segments.forEach((seg) => {
         L.polyline(seg, { color: "#334155", weight: 3.5, dashArray: "7 5", opacity: 0.9 })
-          .bindTooltip(`<strong>Shortest walk</strong><div class="tip-sub">${esc(formatMeters(r.ambulatory.distance_m))} · ${esc(r.ambulatory.stairs_traversed || 0)} stair(s)</div>`, { className: "bkk-tooltip" })
+          .bindTooltip(ambHtml, { className: "bkk-tooltip" })
+          .bindPopup(ambHtml)
           .addTo(activeRouteLayerGroup);
         seg.forEach((pt) => boundsPts.push(pt));
       });
     }
     if (r.wheelchair?.coords_segments) {
+      const wcHtml = `<strong>Stair-avoiding estimate</strong><div class="tip-sub">${esc(formatMeters(r.wheelchair.distance_m))} · Advisory only</div>`;
       r.wheelchair.coords_segments.forEach((seg) => {
         L.polyline(seg, { color: "#ffffff", weight: 7.5, opacity: 0.95 }).addTo(activeRouteLayerGroup);
         L.polyline(seg, { color: "#059669", weight: 4.5, opacity: 0.98 })
-          .bindTooltip(`<strong>Stair-avoiding estimate</strong><div class="tip-sub">${esc(formatMeters(r.wheelchair.distance_m))} · Advisory only</div>`, { className: "bkk-tooltip" })
+          .bindTooltip(wcHtml, { className: "bkk-tooltip" })
+          .bindPopup(wcHtml)
           .addTo(activeRouteLayerGroup);
         seg.forEach((pt) => boundsPts.push(pt));
       });
@@ -1624,11 +1636,53 @@
 
   function setupAutocomplete(inputEl, suggestEl, slot) {
     let timer = null;
+    let activeIdx = -1;
+
+    function getOptionEls() {
+      return suggestEl ? Array.from(suggestEl.querySelectorAll(".nav-suggest-item[role='option']")) : [];
+    }
+
+    function setExpanded(isOpen) {
+      if (suggestEl) suggestEl.hidden = !isOpen;
+      if (inputEl) inputEl.setAttribute("aria-expanded", String(isOpen));
+      if (!isOpen) {
+        activeIdx = -1;
+        inputEl?.removeAttribute("aria-activedescendant");
+      }
+    }
+
+    function setActiveOption(idx) {
+      const opts = getOptionEls();
+      if (opts.length === 0) {
+        activeIdx = -1;
+        inputEl?.removeAttribute("aria-activedescendant");
+        return;
+      }
+      activeIdx = ((idx % opts.length) + opts.length) % opts.length;
+      opts.forEach((opt, i) => {
+        const selected = i === activeIdx;
+        opt.classList.toggle("is-active", selected);
+        opt.setAttribute("aria-selected", String(selected));
+      });
+      const current = opts[activeIdx];
+      if (current.id) inputEl?.setAttribute("aria-activedescendant", current.id);
+      current.scrollIntoView({ block: "nearest" });
+    }
+
+    function selectOption(btn) {
+      if (!btn) return;
+      const point = { lat: Number(btn.dataset.lat), lon: Number(btn.dataset.lon), label: btn.dataset.label || "Selected point" };
+      if (slot === "origin") { navOrigin = point; if (navOriginInput) navOriginInput.value = point.label; }
+      else { navDest = point; if (navDestInput) navDestInput.value = point.label; }
+      setExpanded(false);
+      drawEndpoints();
+    }
+
     inputEl?.addEventListener("input", () => {
       if (timer) clearTimeout(timer);
       const q = inputEl.value.trim();
       if (slot === "origin") navOrigin = null; else navDest = null;
-      if (q.length < 2) { suggestEl.hidden = true; return; }
+      if (q.length < 2) { setExpanded(false); return; }
       timer = setTimeout(async () => {
         let items = [];
         if (liveApiReady) {
@@ -1640,25 +1694,43 @@
           }
         }
         if (items.length === 0) items = buildOfflinePlaceMatches(q);
-        if (items.length === 0) { suggestEl.hidden = true; return; }
-        suggestEl.innerHTML = items.map((item) => `
-          <button type="button" class="nav-suggest-item" role="option" data-lat="${esc(item.lat)}" data-lon="${esc(item.lon)}" data-label="${esc(item.name)}">
+        if (items.length === 0) { setExpanded(false); return; }
+        suggestEl.innerHTML = items.map((item, idx) => `
+          <button type="button" id="${esc(suggestEl.id)}-opt-${idx}" class="nav-suggest-item" role="option" aria-selected="false" data-lat="${esc(item.lat)}" data-lon="${esc(item.lon)}" data-label="${esc(item.name)}">
             <span class="nav-suggest-name">${esc(item.name)} ${item.name_th ? `<span lang="th" class="rank-thai">${esc(item.name_th)}</span>` : ""}</span>
             <span class="nav-suggest-meta">${esc(item.kind || "place")}${item.district ? ` · ${esc(item.district)}` : ""}</span>
           </button>
         `).join("");
-        suggestEl.hidden = false;
+        activeIdx = -1;
+        setExpanded(true);
       }, 180);
     });
 
+    inputEl?.addEventListener("keydown", (e) => {
+      const isOpen = suggestEl && !suggestEl.hidden;
+      const opts = getOptionEls();
+      if (e.key === "ArrowDown") {
+        if (!isOpen || opts.length === 0) return;
+        e.preventDefault();
+        setActiveOption(activeIdx < 0 ? 0 : activeIdx + 1);
+      } else if (e.key === "ArrowUp") {
+        if (!isOpen || opts.length === 0) return;
+        e.preventDefault();
+        setActiveOption(activeIdx < 0 ? opts.length - 1 : activeIdx - 1);
+      } else if (e.key === "Enter") {
+        if (!isOpen || opts.length === 0) return;
+        e.preventDefault();
+        selectOption(opts[activeIdx >= 0 ? activeIdx : 0]);
+      } else if (e.key === "Escape") {
+        if (!isOpen) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setExpanded(false);
+      }
+    });
+
     suggestEl?.addEventListener("click", (e) => {
-      const btn = e.target.closest(".nav-suggest-item");
-      if (!btn) return;
-      const point = { lat: Number(btn.dataset.lat), lon: Number(btn.dataset.lon), label: btn.dataset.label || "Selected point" };
-      if (slot === "origin") { navOrigin = point; if (navOriginInput) navOriginInput.value = point.label; }
-      else { navDest = point; if (navDestInput) navDestInput.value = point.label; }
-      suggestEl.hidden = true;
-      drawEndpoints();
+      selectOption(e.target.closest(".nav-suggest-item"));
     });
   }
   setupAutocomplete(navOriginInput, navOriginSuggest, "origin");
@@ -1666,8 +1738,8 @@
 
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".nav-autocomplete-wrap")) {
-      if (navOriginSuggest) navOriginSuggest.hidden = true;
-      if (navDestSuggest) navDestSuggest.hidden = true;
+      if (navOriginSuggest) { navOriginSuggest.hidden = true; navOriginInput?.setAttribute("aria-expanded", "false"); navOriginInput?.removeAttribute("aria-activedescendant"); }
+      if (navDestSuggest) { navDestSuggest.hidden = true; navDestInput?.setAttribute("aria-expanded", "false"); navDestInput?.removeAttribute("aria-activedescendant"); }
     }
   });
 
@@ -1696,8 +1768,30 @@
     }
   }
 
+  function setPointFromMapCenter(slot) {
+    const center = map.getCenter();
+    const lat = Number(center.lat.toFixed(6));
+    const lon = Number(center.lng.toFixed(6));
+    const pt = { lat, lon, label: `Map center (${lat.toFixed(4)}, ${lon.toFixed(4)})` };
+    setPickMode(null);
+    if (slot === "origin") {
+      navOrigin = pt;
+      if (navOriginInput) navOriginInput.value = pt.label;
+      drawEndpoints();
+      setNavFeedback(navDest ? "Origin set to map center. Check stair-avoiding path." : "Origin set to map center. Now select Destination (B).");
+    } else {
+      navDest = pt;
+      if (navDestInput) navDestInput.value = pt.label;
+      drawEndpoints();
+      if (navOrigin && liveApiReady) executeCustomPathCheck();
+      else setNavFeedback(navOrigin ? "Destination set to map center. Check stair-avoiding path." : "Destination set to map center. Now select Origin (A).");
+    }
+  }
+
   document.getElementById("btnPickOrigin")?.addEventListener("click", () => setPickMode("origin"));
   document.getElementById("btnPickDest")?.addEventListener("click", () => setPickMode("dest"));
+  document.getElementById("btnCenterOrigin")?.addEventListener("click", () => setPointFromMapCenter("origin"));
+  document.getElementById("btnCenterDest")?.addEventListener("click", () => setPointFromMapCenter("dest"));
   document.getElementById("btnSwapRoute")?.addEventListener("click", () => {
     const tmp = navOrigin; navOrigin = navDest; navDest = tmp;
     if (navOriginInput) navOriginInput.value = navOrigin ? navOrigin.label : "";
@@ -1772,9 +1866,9 @@
       `).join("");
     }
 
-    const totalKm = Number(EVAL_SUMMARY.total_footway_length_km || 3105.08);
-    const wcKm = Number(EVAL_SUMMARY.verified_wheelchair_km || 77.88);
-    const bikeKm = Number(EVAL_SUMMARY.bicycle_shared_evidence_km || 534.26);
+    const totalKm = Number(EVAL_SUMMARY.total_footway_length_km || 3056.8);
+    const wcKm = Number(EVAL_SUMMARY.verified_wheelchair_km || 44.1);
+    const bikeKm = Number(EVAL_SUMMARY.bicycle_shared_evidence_km || 495.71);
     const unvKm = Math.max(0, totalKm - wcKm - bikeKm);
     const evEl = document.getElementById("evidenceBars");
     if (evEl) {
@@ -1827,13 +1921,17 @@
     );
 
     const valLabeled = Number(SAFE_VALIDATION?.n_labeled ?? 0);
+    const valFw = SAFE_VALIDATION?.footway_wheelchair_verification || {};
+    const valAerial = Number(SAFE_VALIDATION?.aerial_only_count ?? 0);
     const poleObs = Number(SAFE_VALIDATION?.visible_barriers_counts?.poles_or_tree ?? 0);
     const parkObs = Number(SAFE_VALIDATION?.visible_barriers_counts?.parked_vehicle ?? 0);
     setSrc(
       "srcValMetric",
       valLabeled > 0 ? `${valLabeled} / ${Number(SAFE_VALIDATION?.n_total ?? 180)} audited` : "Pending",
       "srcValDesc",
-      valLabeled > 0 ? `Utility poles/trees blocked ${poleObs} sites and parked vehicles blocked ${parkObs} sites — showing why maps alone cannot guarantee clearance.` : "Visual audit not yet loaded."
+      valLabeled > 0
+        ? `Weak VLM pseudo-audit (${Number(valFw.tp ?? 0)} TP / ${Number(valFw.fp ?? 0)} FP verified; ${valAerial} aerial-only): poles/trees blocked ${poleObs} sites and parked vehicles blocked ${parkObs}.`
+        : "Visual audit not yet loaded."
     );
 
     // Spotlight items
@@ -1860,10 +1958,13 @@
     });
   })();
 
-  // Zero-404 Local Server Detection
-  const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-  if (isLocalHost) {
-    fetch("/api/health", { cache: "no-store" })
+  // Zero-404 Server Detection (works on localhost, 127.0.0.1, [::1], LAN IPs, --host 0.0.0.0)
+  const isHttpOrigin = window.location.protocol === "http:" || window.location.protocol === "https:";
+  const isGithubPages = window.location.hostname.toLowerCase().endsWith(".github.io");
+  if (isHttpOrigin && !isGithubPages) {
+    const healthCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const healthTimer = healthCtrl ? setTimeout(() => healthCtrl.abort(), 2500) : null;
+    fetch("/api/health", { cache: "no-store", signal: healthCtrl ? healthCtrl.signal : undefined })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data && data.status === "ok") {
@@ -1874,7 +1975,10 @@
           }
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (healthTimer) clearTimeout(healthTimer);
+      });
   }
 
   // Keep Leaflet crisp across responsive layout switches
