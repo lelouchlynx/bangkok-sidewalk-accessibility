@@ -939,7 +939,11 @@ class BangkokMultimodalRouter:
         bike_shared_m = 0.0
         bike_infra_m = 0.0
         road_conn_m = 0.0
+        road_with_sidewalk_m = 0.0
         unverified_m = 0.0
+        inaccessible_m = 0.0
+        barrier_stairs_m = 0.0
+        other_m = 0.0
         obs_exposure_count = 0
         coords_segments: List[List[Tuple[float, float]]] = []
         edge_records: List[Dict[str, Any]] = []
@@ -956,16 +960,26 @@ class BangkokMultimodalRouter:
                 stairs_traversed += 1
             if m["obs_sev"] > 0:
                 obs_exposure_count += 1
-            if ev == "verified_wheelchair":
-                verified_wc_m += lm
             if hw == "cycleway":
                 bike_infra_m += lm
-            if ev == "bicycle_shared_evidence":
-                bike_shared_m += lm
+
+            # Mutually exclusive partition by actual edge class (never subtracted)
             if m["is_road_conn"]:
                 road_conn_m += lm
-            if ev == "walkable_unverified":
+            elif m["is_stair"] and ev not in ("verified_wheelchair", "bicycle_shared_evidence"):
+                barrier_stairs_m += lm
+            elif ev == "verified_wheelchair":
+                verified_wc_m += lm
+            elif ev == "bicycle_shared_evidence":
+                bike_shared_m += lm
+            elif ev == "inaccessible":
+                inaccessible_m += lm
+            elif ev == "road_with_sidewalk":
+                road_with_sidewalk_m += lm
+            elif ev == "walkable_unverified":
                 unverified_m += lm
+            else:
+                other_m += lm
 
             coords = m.get("coords") or [
                 (float(self.node_lats[u]), float(self.node_lons[u])),
@@ -992,8 +1006,12 @@ class BangkokMultimodalRouter:
             "verified_wheelchair_m": round(verified_wc_m, 2),
             "bicycle_shared_m": round(bike_shared_m, 2),
             "bicycle_infra_m": round(bike_infra_m, 2),
+            "road_with_sidewalk_m": round(road_with_sidewalk_m, 2),
             "roadway_connector_m": round(road_conn_m, 2),
             "walkable_unverified_m": round(unverified_m, 2),
+            "inaccessible_m": round(inaccessible_m, 2),
+            "barrier_stairs_m": round(barrier_stairs_m, 2),
+            "other_evidence_m": round(other_m, 2),
             "obstacle_exposure_count": obs_exposure_count,
             "coords_segments": coords_segments,
             "turn_by_turn": turn_by_turn,
