@@ -25,6 +25,69 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      - name: Verify dashboard freshness and obstacle integrity
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          html_path = Path("app/bangkok_accessibility_dashboard.html")
+          app_js_path = Path("app/web/app.js")
+          styles_css_path = Path("app/web/styles.css")
+          obs_js_path = Path("app/data/obstacles_summary.js")
+
+          errors = []
+          if not html_path.is_file():
+              errors.append(f"Missing {html_path}")
+          else:
+              html = html_path.read_text(encoding="utf-8")
+              tokens = re.findall(r"__[A-Z0-9_]+__", html)
+              if tokens:
+                  errors.append(f"Unreplaced template tokens in {html_path}: {tokens[:10]}")
+              app_js = app_js_path.read_text(encoding="utf-8")
+              styles_css = styles_css_path.read_text(encoding="utf-8")
+              if app_js not in html:
+                  errors.append(f"{html_path} is out of sync with {app_js_path}")
+              if styles_css not in html:
+                  errors.append(f"{html_path} is out of sync with {styles_css_path}")
+
+          if not obs_js_path.is_file():
+              errors.append(f"Missing {obs_js_path}")
+          else:
+              raw = obs_js_path.read_text(encoding="utf-8")
+              lines = [ln for ln in raw.splitlines() if not ln.lstrip().startswith("//")]
+              body = "\n".join(lines).strip()
+              prefix = "window.__OBSTACLES_SUMMARY ="
+              if not body.startswith(prefix):
+                  errors.append(f"Unexpected format in {obs_js_path}")
+              else:
+                  payload = json.loads(body[len(prefix):].strip().rstrip(";"))
+                  items = payload.get("obstacles") or []
+                  by_src = {"traffy": 0, "osm": 0, "cv": 0}
+                  bad_traffy_after = []
+                  for item in items:
+                      src = str(item.get("source", "")).lower()
+                      if src in by_src:
+                          by_src[src] += 1
+                      if src == "cv" and item.get("is_open") is True:
+                          hay = " ".join(str(item.get(k, "")).lower() for k in ("id", "state", "description", "photo_url"))
+                          if "traffy_after" in hay:
+                              bad_traffy_after.append(item.get("id"))
+                  for src_name, count in by_src.items():
+                      if count == 0:
+                          errors.append(f"{obs_js_path} has 0 sampled '{src_name}' items")
+                  if bad_traffy_after:
+                      errors.append(f"{obs_js_path} has traffy_after CV items marked is_open=true: {bad_traffy_after[:10]}")
+
+          if errors:
+              for err in errors:
+                  print(f"ERROR: {err}", file=sys.stderr)
+              sys.exit(1)
+          print("Dashboard freshness and obstacle integrity checks passed.")
+          PY
+
       - name: Stage static site bundle
         run: |
           rm -rf _site
