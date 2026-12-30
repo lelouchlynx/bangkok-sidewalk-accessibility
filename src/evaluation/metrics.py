@@ -192,24 +192,166 @@ def compute_citywide_evaluation_summary(
         else []
     )
 
-    # Evidence source breakdown for verified_wheelchair segments
+    # Evidence source breakdown for verified_wheelchair segments (counts, km, open Traffy overlap)
     verified_source_km: Dict[str, float] = {}
+    verified_source_counts: Dict[str, int] = {}
+    verified_open_traffy_by_source: Dict[str, int] = {}
+    verified_open_traffy_total = 0
     narrow_barriers_cnt = 0
     cv_blocked_by_obs_cnt = 0
+    cv_obs_flagged_cnt = 0
+    bbox_breakdown: Dict[str, Any] = {}
+    stair_breakdown: Dict[str, Any] = {
+        "total_segments": len(st),
+        "total_length_km": 0.0,
+        "wheelchair_ramped_segments": 0,
+        "bicycle_ramped_segments": 0,
+        "unramped_segments": 0,
+    }
+
+    if not st.empty:
+        st_utm = st.to_crs("EPSG:32647") if st.crs else st
+        st_len_km = float(st_utm.geometry.length.sum() / 1000.0)
+        st_ramp = st.get("ramp", pd.Series("unknown", index=st.index))
+        st_ramp_wc = st.get("ramp_wheelchair", pd.Series("unknown", index=st.index))
+        st_ramp_bk = st.get("ramp_bicycle", pd.Series("unknown", index=st.index))
+        st_wc = st.get("wheelchair", pd.Series("no", index=st.index))
+        wc_ramped_mask = (
+            (st_ramp_wc == "yes")
+            | st_wc.isin(["yes", "designated"])
+            | ((st_ramp == "yes") & (st_ramp_bk != "yes") & (st_wc != "no"))
+        )
+        bk_ramped_mask = st_ramp_bk == "yes"
+        unramped_mask = ~(wc_ramped_mask | bk_ramped_mask)
+        stair_breakdown = {
+            "total_segments": len(st),
+            "total_length_km": round(st_len_km, 2),
+            "wheelchair_ramped_segments": int(wc_ramped_mask.sum()),
+            "bicycle_ramped_segments": int(bk_ramped_mask.sum()),
+            "unramped_segments": int(unramped_mask.sum()),
+        }
+
     if not fw.empty:
         fw_utm = fw.to_crs("EPSG:32647") if fw.crs else fw
         fw_len_km = fw_utm.geometry.length / 1000.0
-        vc_mask = fw["accessibility_evidence_class"] == "verified_wheelchair"
+        bbox_total_km = float(fw_len_km.sum())
+        ev_series = fw.get("accessibility_evidence_class", pd.Series("walkable_unverified", index=fw.index))
+        for cls_name in ("verified_wheelchair", "walkable_unverified", "inaccessible", "bicycle_shared_evidence", "barrier_stairs"):
+            c_mask = ev_series == cls_name
+            c_cnt = int(c_mask.sum())
+            c_km = round(float(fw_len_km.loc[c_mask].sum()), 2)
+            c_pct = round(c_km / bbox_total_km * 100.0, 2) if bbox_total_km > 0 else 0.0
+            bbox_breakdown[cls_name] = {"segments": c_cnt, "length_km": c_km, "share_pct": c_pct}
+        bbox_breakdown["total"] = {"segments": len(fw), "length_km": round(bbox_total_km, 2)}
+
+        vc_mask = ev_series == "verified_wheelchair"
         if vc_mask.any():
-            srcs = fw.loc[vc_mask, "wheelchair_evidence_source"] if "wheelchair_evidence_source" in fw.columns else pd.Series("osm_explicit", index=fw.index[vc_mask])
+            srcs = (
+                fw.loc[vc_mask, "wheelchair_evidence_source"].fillna("osm_explicit").astype(str)
+                if "wheelchair_evidence_source" in fw.columns
+                else pd.Series("osm_explicit", index=fw.index[vc_mask])
+            )
+            open_tr_s = (
+                pd.to_numeric(fw.loc[vc_mask, "traffy_open_count"], errors="coerce").fillna(0)
+                if "traffy_open_count" in fw.columns
+                else pd.Series(0, index=fw.index[vc_mask])
+            )
             for src_name, grp in fw_len_km.loc[vc_mask].groupby(srcs):
                 verified_source_km[str(src_name)] = round(float(grp.sum()), 2)
+                verified_source_counts[str(src_name)] = int(len(grp))
+                tr_cnt = int((open_tr_s.loc[grp.index] > 0).sum())
+                if tr_cnt > 0:
+                    verified_open_traffy_by_source[str(src_name)] = tr_cnt
+            verified_open_traffy_total = int((open_tr_s > 0).sum())
         w_vals = pd.to_numeric(fw.get("width_m"), errors="coerce")
         narrow_barriers_cnt = int((w_vals < 1.50).sum())
         if "tier_reason" in fw.columns:
             cv_blocked_by_obs_cnt = int((fw["tier_reason"] == "cv_blocked_by_active_obstacle").sum())
+        if "cv_obstacle_blocked" in fw.columns:
+            cv_obs_flagged_cnt = int(fw["cv_obstacle_blocked"].fillna(False).astype(bool).sum())
 
-    dist_fw_sum = int(gdf_scored_districts["footway_segments"].sum()) if "footway_segments" in gdf_scored_districts.columns else len(fw)
+    # Canonical 50-district class totals summed directly from district columns (NEVER by subtraction)
+    def _col_sum_float(col: str) -> Optional[float]:
+        if col not in gdf_scored_districts.columns:
+            return None
+        return round(float(pd.to_numeric(gdf_scored_districts[col], errors="coerce").fillna(0.0).sum()), 2)
+
+    def _col_sum_int(col: str) -> Optional[int]:
+        if col not in gdf_scored_districts.columns:
+            return None
+        return int(pd.to_numeric(gdf_scored_districts[col], errors="coerce").fillna(0).sum())
+
+    dist_fw_sum = _col_sum_int("footway_segments") if "footway_segments" in gdf_scored_districts.columns else len(fw)
+    dist_total_km = round(float(fw_km.sum()), 2)
+
+    dist_vc_segs = _col_sum_int("verified_wheelchair_segments")
+    dist_vc_km = _col_sum_float("verified_wheelchair_km")
+    dist_unv_segs = _col_sum_int("walkable_unverified_segments")
+    dist_unv_km = _col_sum_float("walkable_unverified_km")
+    dist_inacc_segs = _col_sum_int("inaccessible_segments")
+    dist_inacc_km = _col_sum_float("inaccessible_km")
+    dist_bk_segs = _col_sum_int("bicycle_shared_segments")
+    dist_bk_km = _col_sum_float("bicycle_shared_km")
+    dist_cyc_segs = _col_sum_int("cycleway_segments")
+    dist_cyc_km = _col_sum_float("cycleway_length_km")
+    dist_fw_st_segs = _col_sum_int("footway_barrier_stairs_segments") or 0
+    dist_fw_st_km = _col_sum_float("footway_barrier_stairs_km") or 0.0
+
+    # Fallback directly to bbox class masks only for minimal synthetic tests lacking district columns
+    if dist_vc_segs is None:
+        dist_vc_segs = bbox_breakdown.get("verified_wheelchair", {}).get("segments", 0)
+    if dist_vc_km is None:
+        dist_vc_km = bbox_breakdown.get("verified_wheelchair", {}).get("length_km", 0.0)
+    if dist_unv_segs is None:
+        dist_unv_segs = bbox_breakdown.get("walkable_unverified", {}).get("segments", 0)
+    if dist_unv_km is None:
+        dist_unv_km = bbox_breakdown.get("walkable_unverified", {}).get("length_km", 0.0)
+    if dist_inacc_segs is None:
+        dist_inacc_segs = bbox_breakdown.get("inaccessible", {}).get("segments", 0)
+    if dist_inacc_km is None:
+        dist_inacc_km = bbox_breakdown.get("inaccessible", {}).get("length_km", 0.0)
+    if dist_bk_segs is None:
+        dist_bk_segs = bbox_breakdown.get("bicycle_shared_evidence", {}).get("segments", 0)
+    if dist_bk_km is None:
+        dist_bk_km = bbox_breakdown.get("bicycle_shared_evidence", {}).get("length_km", 0.0)
+    if dist_cyc_km is None:
+        dist_cyc_km = 0.0
+
+    def _pct(part_km: float, whole_km: float) -> float:
+        return round(part_km / whole_km * 100.0, 2) if whole_km > 0 else 0.0
+
+    district_50_breakdown = {
+        "verified_wheelchair": {"segments": dist_vc_segs, "length_km": dist_vc_km, "share_pct": _pct(dist_vc_km, dist_total_km)},
+        "walkable_unverified": {"segments": dist_unv_segs, "length_km": dist_unv_km, "share_pct": _pct(dist_unv_km, dist_total_km)},
+        "inaccessible": {"segments": dist_inacc_segs, "length_km": dist_inacc_km, "share_pct": _pct(dist_inacc_km, dist_total_km)},
+        "bicycle_shared_evidence": {"segments": dist_bk_segs, "length_km": dist_bk_km, "share_pct": _pct(dist_bk_km, dist_total_km)},
+        "barrier_stairs": {"segments": dist_fw_st_segs, "length_km": dist_fw_st_km, "share_pct": _pct(dist_fw_st_km, dist_total_km)},
+        "total": {"segments": dist_fw_sum, "length_km": dist_total_km},
+    }
+
+    measured_sources = ("osm_explicit", "regulatory_width_and_surface", "ground_truth_audit", "cv_detection")
+    inferred_sources = ("osm_inferred_pedestrian_street", "node_curb_propagation")
+    measured_wc_km = round(sum(verified_source_km.get(s, 0.0) for s in measured_sources), 2)
+    inferred_wc_km = round(sum(verified_source_km.get(s, 0.0) for s in inferred_sources), 2)
+    measured_wc_segs = int(sum(verified_source_counts.get(s, 0) for s in measured_sources))
+    inferred_wc_segs = int(sum(verified_source_counts.get(s, 0) for s in inferred_sources))
+
+    # Width compliance summary (strictly matched domains)
+    osm_meas_ped = _col_sum_int("width_measured_segments") or 0
+    osm_comp_ped = _col_sum_int("width_compliant_segments") or 0
+    cv_meas_ped = _col_sum_int("cv_width_measured_ped_segments") or 0
+    cv_comp_ped = _col_sum_int("cv_width_compliant_ped_segments") or 0
+    unk_w_ped = _col_sum_int("width_unknown_segments") or 0
+    width_compliance_summary = {
+        "osm_measured_ped_segments": osm_meas_ped,
+        "osm_compliant_ped_segments": osm_comp_ped,
+        "osm_compliant_pct": round(osm_comp_ped / osm_meas_ped * 100.0, 2) if osm_meas_ped > 0 else None,
+        "cv_measured_ped_segments": cv_meas_ped,
+        "cv_compliant_ped_segments": cv_comp_ped,
+        "cv_compliant_pct": round(cv_comp_ped / cv_meas_ped * 100.0, 2) if cv_meas_ped > 0 else None,
+        "unknown_width_ped_segments": unk_w_ped,
+    }
+
     fw_bbox_delta = len(fw) - dist_fw_sum
     boundary_note = (
         f"Geofabrik bbox layer contains {len(fw)} footway segments vs {dist_fw_sum} summed across the "
@@ -221,18 +363,46 @@ def compute_citywide_evaluation_summary(
         "districts_evaluated": len(gdf_scored_districts),
         "total_bangkok_area_km2": round(float(gdf_scored_districts["area_km2"].sum()), 2),
         "total_footway_segments": len(fw),
-        "total_footway_length_km": round(float(fw_km.sum()), 2),
+        "district_footway_segments": dist_fw_sum,
+        "total_footway_length_km": dist_total_km,
         "total_crossings": len(cr),
-        "total_stair_segments": len(st),
+        "total_stair_segments": stair_breakdown["total_segments"],
+        "total_stair_length_km": stair_breakdown["total_length_km"],
+        "unramped_stair_segments": stair_breakdown["unramped_segments"],
+        "bicycle_ramped_stair_segments": stair_breakdown["bicycle_ramped_segments"],
+        "wheelchair_ramped_stair_segments": stair_breakdown["wheelchair_ramped_segments"],
         "total_barrier_curb_nodes": len(br),
         "total_road_segments": len(rd),
         "total_road_length_km": round(float(gdf_scored_districts["road_length_km"].sum()), 2),
-        "verified_wheelchair_km": round(float(gdf_scored_districts["verified_wheelchair_km"].sum()), 2),
+        "verified_wheelchair_segments": dist_vc_segs,
+        "verified_wheelchair_km": dist_vc_km,
+        "walkable_unverified_segments": dist_unv_segs,
+        "walkable_unverified_km": dist_unv_km,
+        "inaccessible_segments": dist_inacc_segs,
+        "inaccessible_km": dist_inacc_km,
+        "bicycle_shared_segments": dist_bk_segs,
+        "bicycle_shared_evidence_km": dist_bk_km,
+        "cycleway_segments": dist_cyc_segs or 0,
+        "cycleway_length_km": dist_cyc_km,
         "verified_wheelchair_by_source_km": verified_source_km,
+        "verified_wheelchair_by_source_counts": verified_source_counts,
+        "verified_wheelchair_open_traffy_count": verified_open_traffy_total,
+        "verified_wheelchair_open_traffy_by_source": verified_open_traffy_by_source,
+        "verified_wheelchair_evidence_taxonomy": {
+            "measured_km": measured_wc_km,
+            "measured_segments": measured_wc_segs,
+            "inferred_km": inferred_wc_km,
+            "inferred_segments": inferred_wc_segs,
+        },
+        "path_classification_breakdown": {
+            "district_50": district_50_breakdown,
+            "bbox_layer": bbox_breakdown,
+            "stairs": stair_breakdown,
+        },
+        "width_compliance_summary": width_compliance_summary,
         "sub_1_50m_barriers_detected": narrow_barriers_cnt,
         "cv_blocked_by_active_obstacle_count": cv_blocked_by_obs_cnt,
-        "bicycle_shared_evidence_km": round(float(gdf_scored_districts["bicycle_shared_km"].sum()), 2),
-        "cycleway_length_km": round(float(gdf_scored_districts["cycleway_length_km"].sum()), 2) if "cycleway_length_km" in gdf_scored_districts.columns else 0.0,
+        "cv_obstacle_blocked_count": cv_obs_flagged_cnt,
         "mean_wheelchair_accessibility_score": round(float(scores.mean()), 2),
         "mean_accessibility_score": round(float(scores.mean()), 2),
         "median_accessibility_score": round(float(scores.median()), 2),

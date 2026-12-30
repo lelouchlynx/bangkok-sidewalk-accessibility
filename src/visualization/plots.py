@@ -221,10 +221,10 @@ def plot_evidence_and_gap_diagnostics(
         ax_b.grid(axis="y", linestyle=":", alpha=0.55, color="#cbd5e1")
     ax_b.set_axisbelow(True)
 
-    # Panel C: What Street Maps Miss (OSM Raw Unknown Rates %)
+    # Panel C: What Street Maps Miss (Raw OSM Unknown Rates %)
     ax_c = axes[1, 0]
     _clean_axes(ax_c)
-    miss = error_audit.get("attribute_missingness_pct", {})
+    miss = error_audit.get("raw_osm_missingness_pct") or error_audit.get("attribute_missingness_pct", {})
     m_pairs = sorted(
         [
             ("Crossing kerb profile", float(miss.get("crossing_kerb_unknown_pct", 0.0))),

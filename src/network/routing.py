@@ -122,6 +122,7 @@ def _extract_path_summary(G: nx.Graph, node_path: List[Any]) -> Dict[str, Any]:
         "verified_wheelchair": 0.0,
         "bicycle_shared_evidence": 0.0,
         "walkable_unverified": 0.0,
+        "inaccessible": 0.0,
         "barrier_stairs": 0.0,
     }
     coords_segments: List[List[Tuple[float, float]]] = []
@@ -147,6 +148,8 @@ def _extract_path_summary(G: nx.Graph, node_path: List[Any]) -> Dict[str, Any]:
         "verified_wheelchair_m": round(evidence_m.get("verified_wheelchair", 0.0), 2),
         "bicycle_shared_m": round(evidence_m.get("bicycle_shared_evidence", 0.0), 2),
         "walkable_unverified_m": round(evidence_m.get("walkable_unverified", 0.0), 2),
+        "inaccessible_m": round(evidence_m.get("inaccessible", 0.0), 2),
+        "barrier_stairs_m": round(evidence_m.get("barrier_stairs", 0.0), 2),
         "obstacle_exposure_count": obs_exposure_count,
         "coords_segments": coords_segments,
     }

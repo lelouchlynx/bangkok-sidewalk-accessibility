@@ -182,27 +182,62 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
         cycleway_len_km = float(fw_d.loc[fw_d["target_type"] == "cycleway", "length_km"].sum()) if not fw_d.empty else 0.0
 
         if not fw_d.empty and "accessibility_evidence_class" in fw_d.columns:
-            vc_mask = fw_d["accessibility_evidence_class"] == "verified_wheelchair"
-            bk_mask = fw_d["accessibility_evidence_class"] == "bicycle_shared_evidence"
-            inacc_mask = fw_d["accessibility_evidence_class"] == "inaccessible"
+            ev_col = fw_d["accessibility_evidence_class"]
+            vc_mask = ev_col == "verified_wheelchair"
+            unv_mask = ev_col == "walkable_unverified"
+            inacc_mask = ev_col == "inaccessible"
+            bk_mask = ev_col == "bicycle_shared_evidence"
+            fw_stair_mask = ev_col == "barrier_stairs"
             verified_wc_segs = int(vc_mask.sum())
             verified_wc_km = float(fw_d.loc[vc_mask, "length_km"].sum())
+            walkable_unv_segs = int(unv_mask.sum())
+            walkable_unv_km = float(fw_d.loc[unv_mask, "length_km"].sum())
+            inaccessible_segs = int(inacc_mask.sum())
+            inaccessible_km = float(fw_d.loc[inacc_mask, "length_km"].sum())
             bike_shared_segs = int(bk_mask.sum())
             bike_shared_km = float(fw_d.loc[bk_mask, "length_km"].sum())
+            fw_stair_segs = int(fw_stair_mask.sum())
+            fw_stair_km = float(fw_d.loc[fw_stair_mask, "length_km"].sum())
             narrow_barrier_segs = int((inacc_mask & (fw_d["target_type"] != "cycleway")).sum())
             ped_mask = (fw_d["target_type"] != "cycleway") & (~bk_mask)
         else:
             verified_wc_segs = 0
             verified_wc_km = 0.0
+            walkable_unv_segs = len(fw_d)
+            walkable_unv_km = fw_len_km
+            inaccessible_segs = 0
+            inaccessible_km = 0.0
             bike_shared_segs = 0
             bike_shared_km = 0.0
+            fw_stair_segs = 0
+            fw_stair_km = 0.0
             narrow_barrier_segs = 0
             ped_mask = (fw_d["target_type"] != "cycleway") if not fw_d.empty else pd.Series(dtype=bool)
 
         fw_ped = fw_d[ped_mask] if not fw_d.empty else fw_d
-        width_measured = int((fw_ped["width_status"] == "measured").sum()) if not fw_ped.empty and "width_status" in fw_ped.columns else 0
-        width_compliant = int((fw_ped["width_num"] >= MIN_UNOBSTRUCTED_WIDTH_M).sum()) if not fw_ped.empty and "width_num" in fw_ped.columns else 0
-        width_unknown = len(fw_ped) - width_measured
+        if not fw_ped.empty:
+            if "width_status" in fw_ped.columns:
+                ws_ped = fw_ped["width_status"].fillna("unknown").astype(str)
+                osm_meas_mask = ws_ped == "measured"
+                cv_meas_mask = ws_ped == "cv_measured"
+                unk_w_mask = ws_ped == "unknown"
+            else:
+                osm_meas_mask = fw_ped["width_num"].notna() if "width_num" in fw_ped.columns else pd.Series(False, index=fw_ped.index)
+                cv_meas_mask = pd.Series(False, index=fw_ped.index)
+                unk_w_mask = ~osm_meas_mask
+            width_measured = int(osm_meas_mask.sum())
+            width_compliant = int((osm_meas_mask & (fw_ped["width_num"] >= MIN_UNOBSTRUCTED_WIDTH_M)).sum())
+            cv_width_measured_ped = int(cv_meas_mask.sum())
+            cv_width_compliant_ped = int((cv_meas_mask & (fw_ped["width_num"] >= MIN_UNOBSTRUCTED_WIDTH_M)).sum())
+            width_unknown = int(unk_w_mask.sum())
+        else:
+            width_measured = 0
+            width_compliant = 0
+            cv_width_measured_ped = 0
+            cv_width_compliant_ped = 0
+            width_unknown = 0
+        post_cv_width_observed = width_measured + cv_width_measured_ped
+        post_cv_width_compliant = width_compliant + cv_width_compliant_ped
 
         # Connected-component continuity (2.5m endpoint snapping in EPSG:32647), 0% cycleway contamination
         if not fw_ped.empty and not fw_utm.empty:
@@ -300,6 +335,22 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
             else:
                 cv_verified_cnt = 0
 
+            cv_matched_cnt = cv_verified_cnt
+            if "accessibility_evidence_class" in fw_d.columns and "wheelchair_evidence_source" in fw_d.columns:
+                cv_promoted_wc_cnt = int(
+                    (
+                        (fw_d["accessibility_evidence_class"] == "verified_wheelchair")
+                        & (fw_d["wheelchair_evidence_source"] == "cv_detection")
+                    ).sum()
+                )
+            else:
+                cv_promoted_wc_cnt = 0
+            cv_obs_flagged_cnt = (
+                int(fw_d["cv_obstacle_blocked"].fillna(False).astype(bool).sum())
+                if "cv_obstacle_blocked" in fw_d.columns
+                else 0
+            )
+
             cv_width_cnt = (
                 int((fw_d["width_status"] == "cv_measured").sum())
                 if "width_status" in fw_d.columns
@@ -328,6 +379,9 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
                 ml_enriched_cnt = 0
         else:
             cv_verified_cnt = 0
+            cv_matched_cnt = 0
+            cv_promoted_wc_cnt = 0
+            cv_obs_flagged_cnt = 0
             cv_width_cnt = 0
             cv_ramp_cnt = 0
             cv_tactile_cnt = 0
@@ -347,11 +401,21 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
             "cycleway_length_km": round(cycleway_len_km, 3),
             "verified_wheelchair_segments": verified_wc_segs,
             "verified_wheelchair_km": round(verified_wc_km, 3),
+            "walkable_unverified_segments": walkable_unv_segs,
+            "walkable_unverified_km": round(walkable_unv_km, 3),
+            "inaccessible_segments": inaccessible_segs,
+            "inaccessible_km": round(inaccessible_km, 3),
             "bicycle_shared_segments": bike_shared_segs,
             "bicycle_shared_km": round(bike_shared_km, 3),
+            "footway_barrier_stairs_segments": fw_stair_segs,
+            "footway_barrier_stairs_km": round(fw_stair_km, 3),
             "narrow_barrier_segments": narrow_barrier_segs,
             "width_measured_segments": width_measured,
             "width_compliant_segments": width_compliant,
+            "cv_width_measured_ped_segments": cv_width_measured_ped,
+            "cv_width_compliant_ped_segments": cv_width_compliant_ped,
+            "post_cv_width_observed_segments": post_cv_width_observed,
+            "post_cv_width_compliant_segments": post_cv_width_compliant,
             "width_unknown_segments": width_unknown,
             "crossing_count": crossing_cnt,
             "signalized_crossings": sig_crossings,
@@ -384,6 +448,9 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
             "pedestrian_lcc_ratio": round(ped_lcc_ratio, 4),
             "wheelchair_lcc_ratio": round(wc_lcc_ratio, 4),
             "cv_verified_segments": cv_verified_cnt,
+            "cv_matched_segments": cv_matched_cnt,
+            "cv_promoted_wheelchair_segments": cv_promoted_wc_cnt,
+            "cv_obstacle_flagged_segments": cv_obs_flagged_cnt,
             "cv_width_measured_segments": cv_width_cnt,
             "cv_curb_ramp_detections": cv_ramp_cnt,
             "cv_tactile_detections": cv_tactile_cnt,

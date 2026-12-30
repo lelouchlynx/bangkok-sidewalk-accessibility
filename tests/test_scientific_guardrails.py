@@ -1881,3 +1881,233 @@ class TestObstaclesAndRoutingHardeningGuardrails:
             assert len(astar_calls) == 0
         finally:
             router._run_astar = orig_astar
+
+
+class TestMultimodalTotalsMissingnessAndDashboardGuardrails:
+    """Regression guardrails for actual class totals, raw vs post-CV missingness, width compliance, router partition, and dashboard hygiene."""
+
+    def test_non_subtracted_path_classification_totals(self) -> None:
+        import json
+        from pathlib import Path
+
+        import pytest
+        from shapely.geometry import LineString, Polygon
+
+        from src.accessibility.aggregate import aggregate_by_district
+
+        poly = Polygon([(100.53, 13.72), (100.55, 13.72), (100.55, 13.74), (100.53, 13.74)])
+        districts = gpd.GeoDataFrame(
+            [{"osm_id": 1, "name": "เขตทดสอบ", "name_en": "Test Dist", "district_name_en": "Test Dist", "geometry": poly}],
+            crs="EPSG:4326",
+        )
+        fw = gpd.GeoDataFrame(
+            [
+                {"feature_id": "vc", "target_type": "sidewalk", "surface": "concrete", "width_m": 2.0, "width_status": "measured", "wheelchair": "yes", "accessibility_evidence_class": "verified_wheelchair", "geometry": LineString([(100.535, 13.730), (100.536, 13.730)])},
+                {"feature_id": "unv", "target_type": "footway", "surface": "unknown", "width_m": None, "width_status": "unknown", "wheelchair": "unknown", "accessibility_evidence_class": "walkable_unverified", "geometry": LineString([(100.535, 13.731), (100.537, 13.731)])},
+                {"feature_id": "inacc", "target_type": "footway", "surface": "concrete", "width_m": 1.0, "width_status": "cv_measured", "wheelchair": "unknown", "accessibility_evidence_class": "inaccessible", "geometry": LineString([(100.535, 13.732), (100.536, 13.732)])},
+                {"feature_id": "bk", "target_type": "cycleway", "surface": "asphalt", "width_m": None, "width_status": "unknown", "wheelchair": "unknown", "accessibility_evidence_class": "bicycle_shared_evidence", "geometry": LineString([(100.535, 13.733), (100.538, 13.733)])},
+            ],
+            crs="EPSG:4326",
+        )
+        empty = gpd.GeoDataFrame(geometry=[], crs="EPSG:4326")
+        agg = aggregate_by_district({"districts": districts, "footways": fw, "crossings": empty, "stairs": empty, "barriers": empty, "roads": empty})
+        row = agg.iloc[0]
+        summed_km = (
+            float(row["verified_wheelchair_km"])
+            + float(row["walkable_unverified_km"])
+            + float(row["inaccessible_km"])
+            + float(row["bicycle_shared_km"])
+        )
+        assert summed_km == pytest.approx(float(row["footway_length_km"]), abs=0.005)
+        assert int(row["verified_wheelchair_segments"]) == 1
+        assert int(row["walkable_unverified_segments"]) == 1
+        assert int(row["inaccessible_segments"]) == 1
+        assert int(row["bicycle_shared_segments"]) == 1
+        # Width compliance & unknown width must be computed strictly from status masks (no subtraction!)
+        assert int(row["width_measured_segments"]) == 1
+        assert int(row["width_compliant_segments"]) == 1
+        assert int(row["cv_width_measured_ped_segments"]) == 1
+        assert int(row["cv_width_compliant_ped_segments"]) == 0
+        assert int(row["width_unknown_segments"]) == 1
+
+        # Verify committed citywide summary JSON totals match non-subtracted sum
+        summary_path = Path("experiments/bangkok_evaluation_summary.json")
+        if summary_path.is_file():
+            es = json.loads(summary_path.read_text(encoding="utf-8"))
+            cls_sum = (
+                float(es["verified_wheelchair_km"])
+                + float(es["walkable_unverified_km"])
+                + float(es["inaccessible_km"])
+                + float(es["bicycle_shared_evidence_km"])
+            )
+            assert cls_sum == pytest.approx(float(es["total_footway_length_km"]), abs=0.05)
+            assert float(es["inaccessible_km"]) > 300.0
+            assert float(es["walkable_unverified_km"]) < float(es["total_footway_length_km"]) - float(es["inaccessible_km"])
+
+    def test_raw_osm_missingness_vs_post_cv_and_reconciliation(self) -> None:
+        import json
+        from pathlib import Path
+
+        import pytest
+        from shapely.geometry import LineString
+
+        from src.evaluation.error_analysis import analyze_bangkok_data_gaps_and_errors
+
+        fw = gpd.GeoDataFrame(
+            [
+                {"feature_id": "raw_m", "target_type": "sidewalk", "surface": "concrete", "width_m": 2.0, "width_status": "measured", "wheelchair": "yes", "wheelchair_evidence_source": "osm_explicit", "accessibility_evidence_class": "verified_wheelchair", "cv_verified": False, "cv_obstacle_blocked": False, "geometry": LineString([(100.53, 13.73), (100.531, 13.73)])},
+                {"feature_id": "gt_m", "target_type": "sidewalk", "surface": "paving_stones", "width_m": 1.85, "width_status": "measured", "wheelchair": "yes", "wheelchair_evidence_source": "ground_truth_audit", "accessibility_evidence_class": "verified_wheelchair", "cv_verified": False, "cv_obstacle_blocked": False, "geometry": LineString([(100.53, 13.731), (100.531, 13.731)])},
+                {"feature_id": "cv_narrow", "target_type": "footway", "surface": "concrete", "width_m": 1.1, "width_status": "cv_measured", "wheelchair": "unknown", "wheelchair_evidence_source": "cv_detection", "accessibility_evidence_class": "inaccessible", "cv_verified": True, "cv_obstacle_blocked": True, "geometry": LineString([(100.53, 13.732), (100.531, 13.732)])},
+                {"feature_id": "unk", "target_type": "footway", "surface": "unknown", "width_m": None, "width_status": "unknown", "wheelchair": "unknown", "wheelchair_evidence_source": "osm_explicit", "accessibility_evidence_class": "walkable_unverified", "cv_verified": True, "cv_obstacle_blocked": False, "geometry": LineString([(100.53, 13.733), (100.531, 13.733)])},
+            ],
+            crs="EPSG:4326",
+        )
+        empty = gpd.GeoDataFrame(geometry=[], crs="EPSG:4326")
+        audit = analyze_bangkok_data_gaps_and_errors(
+            {"footways": fw, "crossings": empty, "stairs": empty, "roads": empty},
+            gpd.GeoDataFrame(),
+        )
+        # Raw OSM width excludes both field audit (gt_m) and CV (cv_narrow): 1/4 known -> 75.0% unknown
+        assert audit["raw_osm_missingness_pct"]["footway_width_unknown_pct"] == pytest.approx(75.0)
+        assert audit["attribute_missingness_pct"]["footway_width_unknown_pct"] == pytest.approx(75.0)
+        pfc = audit["post_fusion_coverage"]
+        assert pfc["raw_osm_width_measured_count"] == 1
+        assert pfc["field_audit_width_measured_count"] == 1
+        assert pfc["cv_width_measured_count"] == 1
+        assert pfc["cv_width_narrow_barrier_count"] == 1
+        assert pfc["total_observed_width_count"] == 3
+        assert pfc["post_cv_width_unknown_pct"] == pytest.approx(25.0)
+        rec = audit["cv_statistics_reconciliation"]
+        assert rec["cv_matched_footways_count"] == 2
+        assert rec["cv_promoted_verified_wheelchair_count"] == 0
+
+        err_path = Path("experiments/bangkok_error_audit.json")
+        if err_path.is_file():
+            ea = json.loads(err_path.read_text(encoding="utf-8"))
+            assert ea["raw_osm_missingness_pct"]["footway_width_unknown_pct"] == pytest.approx(97.96)
+            assert ea["post_fusion_coverage"]["post_cv_width_unknown_pct"] == pytest.approx(95.18)
+            assert ea["cv_statistics_reconciliation"]["cv_matched_footways_count"] == 2473
+            assert ea["cv_statistics_reconciliation"]["cv_promoted_verified_wheelchair_count"] == 4
+
+    def test_width_compliance_invariants_across_50_districts_and_zero_measured(self) -> None:
+        from pathlib import Path
+
+        import numpy as np
+
+        from src.accessibility.score import compute_district_accessibility_scores
+        from src.geospatial.features import compute_district_geospatial_features
+
+        # Synthetic district with 0 OSM measured widths and 2 CV compliant widths must produce NaN ratio (not 0.0 or NaN score)
+        df = pd.DataFrame([{
+            "osm_id": 1, "district_code": "BKK-1", "name": "ทดสอบ", "name_en": "ZeroMeas", "district_name_en": "ZeroMeas",
+            "area_km2": 5.0, "footway_segments": 10, "footway_length_km": 2.0, "sidewalk_segments": 5,
+            "cycleway_segments": 0, "cycleway_length_km": 0.0, "verified_wheelchair_segments": 1, "verified_wheelchair_km": 0.2,
+            "bicycle_shared_segments": 0, "bicycle_shared_km": 0.0, "narrow_barrier_segments": 0,
+            "width_measured_segments": 0, "width_compliant_segments": 0, "width_unknown_segments": 8,
+            "cv_width_measured_ped_segments": 2, "cv_width_compliant_ped_segments": 2, "post_cv_width_observed_segments": 2,
+            "crossing_count": 5, "signalized_crossings": 2, "marked_crossings": 3, "curb_lowered_crossings": 1, "tactile_crossings": 0,
+            "stair_segments": 1, "stair_length_km": 0.05, "ramped_stairs": 0, "bicycle_ramped_stairs": 0, "unramped_barrier_stairs": 1,
+            "barrier_node_count": 2, "physical_obstacle_nodes": 1, "accessible_curb_nodes": 1,
+            "road_segments": 50, "road_length_km": 10.0, "road_sidewalk_yes": 20, "road_sidewalk_no": 5, "road_sidewalk_unknown": 25,
+            "road_cycleway_segments": 0, "arterial_road_segments": 10, "arterial_road_length_km": 3.0,
+            "arterial_sidewalk_yes": 5, "arterial_sidewalk_no": 2, "arterial_sidewalk_unknown": 3,
+            "geometry": None,
+        }])
+        feat = compute_district_geospatial_features(df)
+        assert pd.isna(feat.loc[0, "width_compliant_among_measured_ratio"])
+        scored = compute_district_accessibility_scores(feat)
+        assert np.isfinite(float(scored.loc[0, "wheelchair_accessibility_score"]))
+
+        res_csv = Path("experiments/results.csv")
+        if res_csv.is_file():
+            rdf = pd.read_csv(res_csv)
+            assert (rdf["width_compliant_segments"] <= rdf["width_measured_segments"]).all()
+            assert (rdf["width_compliant_segments"] >= 0).all()
+            ped_total = rdf["footway_segments"] - rdf["cycleway_segments"] - rdf["bicycle_shared_segments"]
+            # Check sum matches actual status partition (allowing small overlap where cycleway is also inaccessible)
+            assert ((rdf["width_measured_segments"] + rdf["cv_width_measured_ped_segments"] + rdf["width_unknown_segments"]) >= ped_total).all()
+            zero_meas = rdf[rdf["width_measured_segments"] == 0]
+            if not zero_meas.empty:
+                assert zero_meas["width_compliant_among_measured_ratio"].isna().all()
+            assert rdf["wheelchair_accessibility_score"].notna().all()
+
+    def test_router_summarize_path_mutually_exclusive_partition(self, tmp_path) -> None:
+        import json
+        import sqlite3
+
+        import pytest
+        from src.network.multimodal_router import BangkokMultimodalRouter
+
+        db = tmp_path / "partition.sqlite"
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
+        conn.execute("CREATE TABLE nodes(id INTEGER PRIMARY KEY, lat REAL, lon REAL, x REAL, y REAL)")
+        conn.execute(
+            "CREATE TABLE edges(id INTEGER PRIMARY KEY, u INTEGER, v INTEGER, length_m REAL, name TEXT, "
+            "highway TEXT, surface TEXT, width_m REAL, ev_class TEXT, wc_ok INTEGER, bike_ok INTEGER, amb_ok INTEGER, "
+            "w_wc REAL, w_bike REAL, w_amb REAL, obs_sev REAL, obs_cats TEXT, is_stair INTEGER, is_road_conn INTEGER, coords_json TEXT)"
+        )
+        conn.executemany(
+            "INSERT INTO nodes VALUES (?, ?, ?, ?, ?)",
+            [
+                (0, 13.730, 100.530, 665400.0, 1518200.0),
+                (1, 13.730, 100.531, 665500.0, 1518200.0),
+                (2, 13.730, 100.532, 665600.0, 1518200.0),
+                (3, 13.730, 100.533, 665700.0, 1518200.0),
+                (4, 13.730, 100.534, 665800.0, 1518200.0),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (1, 0, 1, 100.0, "Conn Rd", "residential", "asphalt", None, "walkable_unverified", 1, 1, 1, 100.0, 100.0, 100.0, 0.0, "", 0, 1, json.dumps([[13.73, 100.53], [13.73, 100.531]])),
+                (2, 1, 2, 100.0, "SW Rd", "primary", "concrete", 2.0, "road_with_sidewalk", 1, 1, 1, 100.0, 100.0, 100.0, 0.0, "", 0, 0, json.dumps([[13.73, 100.531], [13.73, 100.532]])),
+                (3, 2, 3, 100.0, "Unv Path", "footway", "unknown", None, "walkable_unverified", 1, 1, 1, 100.0, 100.0, 100.0, 0.0, "", 0, 0, json.dumps([[13.73, 100.532], [13.73, 100.533]])),
+                (4, 3, 4, 100.0, "Narrow", "footway", "concrete", 1.0, "inaccessible", 0, 1, 1, None, 100.0, 100.0, 0.0, "", 0, 0, json.dumps([[13.73, 100.533], [13.73, 100.534]])),
+            ],
+        )
+        conn.commit()
+        conn.close()
+
+        router = BangkokMultimodalRouter(sqlite_path=db, npz_path=tmp_path / "none.npz", geojson_path=tmp_path / "none.geojson")
+        summary = router._summarize_path([(0, 1, 1), (1, 2, 2), (2, 3, 3), (3, 4, 4)], mode="ambulatory")
+        assert summary["distance_m"] == pytest.approx(400.0)
+        assert summary["roadway_connector_m"] == pytest.approx(100.0)
+        assert summary["road_with_sidewalk_m"] == pytest.approx(100.0)
+        assert summary["walkable_unverified_m"] == pytest.approx(100.0)  # must NOT double-count edge 1!
+        assert summary["inaccessible_m"] == pytest.approx(100.0)
+        total_partition = (
+            summary["verified_wheelchair_m"]
+            + summary["walkable_unverified_m"]
+            + summary["road_with_sidewalk_m"]
+            + summary["bicycle_shared_m"]
+            + summary["inaccessible_m"]
+            + summary["barrier_stairs_m"]
+            + summary["roadway_connector_m"]
+            + summary["other_evidence_m"]
+        )
+        assert total_partition == pytest.approx(summary["distance_m"])
+
+    def test_dashboard_no_subtraction_no_hardcoded_fallbacks_and_multimodal_badges(self) -> None:
+        import re
+        from pathlib import Path
+
+        js = Path("app/web/app.js").read_text(encoding="utf-8")
+        html = Path("app/bangkok_accessibility_dashboard.html").read_text(encoding="utf-8")
+
+        for forbidden in (
+            "totalFootKm - wcKm - bikeKm",
+            "totalKm - wcKm - bikeKm",
+            "100 - verPct - roadPct",
+            "|| 3056.8",
+            "|| 44.1",
+            "|| 495.71",
+            "?? 95",
+            "?? 98",
+            "?? 45673",
+        ):
+            assert forbidden not in js, f"Forbidden hardcoded fallback or subtraction in app.js: {forbidden}"
+
+        assert re.findall(r"__[A-Z0-9_]+__", html) == []
+        for token in ("Walking", "Wheelchair", "Cycling", "Measured", "Inferred", "Reported", "Unknown"):
+            assert token in html, f"Missing expected multimodal/evidence label in dashboard HTML: {token}"

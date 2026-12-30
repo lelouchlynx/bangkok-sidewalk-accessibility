@@ -94,16 +94,14 @@ def build_interactive_dashboard_app(
     # 2. Extract Verified Wheelchair, Narrow/Inaccessible Barriers, Bicycle/Shared, and Unverified Footpath overlays
     fw = bangkok_layers.get("footways", gpd.GeoDataFrame())
     if not fw.empty and "accessibility_evidence_class" in fw.columns:
-        vc_cols = [c for c in ["feature_id", "target_type", "name", "surface", "width_m", "wheelchair", "wheelchair_evidence_source", "traffy_open_count", "geometry"] if c in fw.columns]
+        vc_cols = [c for c in ["feature_id", "target_type", "name", "surface", "width_m", "width_status", "wheelchair", "wheelchair_evidence_source", "traffy_open_count", "geometry"] if c in fw.columns]
         vc_fw = fw[fw["accessibility_evidence_class"] == "verified_wheelchair"][vc_cols].copy()
-        inacc_cols = [c for c in ["feature_id", "target_type", "name", "surface", "width_m", "wheelchair", "geometry"] if c in fw.columns]
+        inacc_cols = [c for c in ["feature_id", "target_type", "name", "surface", "width_m", "width_status", "wheelchair", "wheelchair_evidence_source", "traffy_open_count", "geometry"] if c in fw.columns]
         inacc_fw = fw[fw["accessibility_evidence_class"] == "inaccessible"][inacc_cols].copy()
-        bk_fw = fw[fw["accessibility_evidence_class"] == "bicycle_shared_evidence"][
-            ["feature_id", "target_type", "name", "surface", "bicycle", "cycleway", "geometry"]
-        ].copy()
-        wk_fw = fw[fw["accessibility_evidence_class"] == "walkable_unverified"][
-            ["target_type", "name", "surface", "geometry"]
-        ].copy()
+        bk_cols = [c for c in ["feature_id", "target_type", "name", "surface", "width_m", "width_status", "bicycle", "cycleway", "geometry"] if c in fw.columns]
+        bk_fw = fw[fw["accessibility_evidence_class"] == "bicycle_shared_evidence"][bk_cols].copy()
+        wk_cols = [c for c in ["target_type", "name", "surface", "geometry"] if c in fw.columns]
+        wk_fw = fw[fw["accessibility_evidence_class"] == "walkable_unverified"][wk_cols].copy()
 
         vc_geojson_str = _compact_geojson(vc_fw, simplify_tol=0.00002)
         narrow_geojson_str = _compact_geojson(inacc_fw, simplify_tol=0.00003)
@@ -210,6 +208,18 @@ def _load_cached_inputs_and_build() -> Path:
 
     logger.info("Loading cached 50-district scores and overlay layers...")
     gdf_scored = gpd.read_file(proc_bkk / "bangkok_districts_accessibility_scored.geojson")
+    results_csv = exp_dir / "results.csv"
+    if results_csv.is_file():
+        import pandas as pd
+
+        res_df = pd.read_csv(results_csv)
+        if "district_name_en" in res_df.columns and "district_name_en" in gdf_scored.columns:
+            res_idx = res_df.drop_duplicates(subset=["district_name_en"]).set_index("district_name_en")
+            for col in res_idx.columns:
+                if col == "geometry":
+                    continue
+                gdf_scored[col] = gdf_scored["district_name_en"].map(res_idx[col])
+            logger.info("Synced %d district metric columns from %s in memory (GeoJSON untouched).", len(res_idx.columns), results_csv)
     bangkok_layers: Dict[str, gpd.GeoDataFrame] = {
         "footways": gpd.read_file(proc_bkk / "bangkok_footways.geojson"),
         "stairs": gpd.read_file(proc_bkk / "bangkok_stairs.geojson"),

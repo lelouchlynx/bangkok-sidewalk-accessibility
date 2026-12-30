@@ -1,15 +1,15 @@
 # Bangkok Sidewalk Accessibility Explorer — Web App
 
-This folder holds the frontend source, static bundle builder, and local server for the **Bangkok Sidewalk Accessibility Explorer**: a desktop split-pane explorer with a responsive mobile view covering all 50 Bangkok districts. It helps wheelchair users understand recorded sidewalk conditions, spot mapped and reported barriers, and compare stair-avoiding path estimates — without guaranteeing that any route is accessible.
+This folder holds the frontend source, static bundle builder, and local server for the **Bangkok Sidewalk Accessibility Explorer**: a desktop split-pane explorer with a responsive mobile view covering all 50 Bangkok districts across **walking, wheelchair mobility, and cycling** — with explicit **Measured / Inferred / Reported / Unknown** evidence provenance, actual non-subtracted path class lengths, raw OSM vs. post-CV coverage separation, and a reconciled CV funnel. It is advisory decision support only — never a guaranteed accessible route.
 
 **[Open the live explorer](https://lelouchlynx.github.io/bangkok-sidewalk-accessibility/)**
 
 ## 4-Step User Journey
 
 1. **Explore an area**: Search a district, BTS/MRT station, or neighborhood, or browse all 50 districts with score tier filters.
-2. **Understand conditions**: View paired **Area Condition Score (`0–100`)** and **Map Data Coverage (`0–100%`)**, plain-language summary, verified vs. unverified path lengths, and barrier counts.
-3. **Spot barriers**: Toggle permanent stairways & narrow (`<1.50 m`) paths alongside reported citizen/photo barriers with **Active & open** vs. **All (incl. resolved)** status, source, and category filters.
-4. **Compare path (advisory)**: Inspect 7 real Bangkok crossings or run a custom A→B stair-avoiding estimate (when running the local server), showing verified vs. unverified share, roadway connectors, and warnings.
+2. **Understand conditions**: Switch the district map & ranking lens across **Wheelchair**, **Cycling**, and **OSM Map Data Coverage**; inspect actual path class lengths (`verified_wheelchair`, `walkable_unverified`, `inaccessible`, `bicycle_shared_evidence`, plus separate `stairs`), matched-domain OSM width compliance (`>=1.50 m`), and barrier counts.
+3. **Spot barriers**: Toggle permanent stairways & narrow (`<1.50 m`) paths alongside reported citizen/photo barriers with **Active & open** vs. **All (incl. resolved)** status, source, and category filters (including `bike_lane_obstruction`).
+4. **Compare path (advisory)**: Inspect 7 real Bangkok crossings or run a custom A→B **Walking / Wheelchair / Cycling** comparison (`mode=all` locally), showing mutually exclusive edge-class evidence breakdowns, roadway connectors, and warnings.
 
 ## Files
 

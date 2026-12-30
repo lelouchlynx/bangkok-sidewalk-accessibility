@@ -22,11 +22,12 @@ A central scientific guardrail of this project is that **missing OpenStreetMap t
 | **Footway `surface` material** | **68.54%** | 31.46% | Under one-third of footways specify asphalt, paving stones, or concrete |
 | **Arterial Road `sidewalk_exists` (11,622 roads)** | **50.02%** | **49.98%** | Half of primary/secondary/tertiary roads still remain explicitly unknown |
 
-### Post-Fusion Coverage (Kept Strictly Separate from Raw OSM)
-* **Observed width:** Raw OSM measured `2.05%` (`476` footways) + CV-measured `6.11%` (`1,420` footways with `width_status='cv_measured'`).
-* **ML-imputed attributes (LightGBM 5-fold district-grouped CV):** Stored strictly in separate `ml_*` columns (`data/processed/cv/bangkok_osm_tag_enrichment.parquet`) covering `100.0%` of footways (`ml_predicted_width_m`, `ml_curb_ramp_prob`, `ml_tactile_paving_prob`) — **never overwriting `osm_explicit` or measured fields**.
-* **CV/OSM curb-ramp & tactile coverage:** `3.35%` (`778` segments) curb ramp, `0.74%` (`172` segments) tactile paving.
-* **Traffy Fondue matching:** `35.46%` of footways matched to at least one real citizen obstacle report (`39,226` total reports).
+### Post-Fusion Coverage & Reconciled CV Funnel (Kept Strictly Separate from Raw OSM)
+* **Raw OSM vs. Post-CV observed width:** Raw OSM measured **`2.04%`** (`474` footways; **`97.96%` missing**), Chinatown field audit **`0.01%`** (`2` footways), and guarded CV-measured **`2.78%`** (`646` footways with `width_status='cv_measured'`: `630` `<1.50 m` barriers + `16` `≥1.50 m` unblocked) → **`1,122` (`4.82%`)** total observed width, leaving **`22,134` (`95.18%`)** still unknown post-CV.
+* **Reconciled CV Funnel:** `3,951` geo-tagged street photos evaluated (`2,912` `traffy_before`, `897` `traffy_after`, `115` `kartaview`, `27` `panoramax`) → `3,251` SQLite CV records (`2,628` active open + `623` `traffy_after` post-fix normalized to resolved) & `2,473` CV-matched footways (legacy key `cv_verified_footways_count`, `2,315` obstacle-flagged) → `646` guarded CV widths (vs. `1,420` pre-guardrail raw candidates referenced by LightGBM enrichment) → **`4` segments (`0.18 km`)** CV-promoted `verified_wheelchair` with `0` active open Traffy conflicts.
+* **ML-imputed attributes (LightGBM 5-fold district-grouped CV):** Stored strictly in separate `ml_*` columns (`data/processed/cv/bangkok_osm_tag_enrichment.parquet`, `23,256` rows) — **never overwriting `osm_explicit` or measured fields**.
+* **Matched-domain pedestrian width compliance (`<1.50 m` rule):** OSM/audit **`182 / 279` (`65.23%`)**, CV **`16 / 622` (`2.57%`)**, unknown **`20,557`** (counted directly from `width_status='unknown'`, never by subtraction).
+* **Traffy Fondue matching:** `8,247` footways (`35.46%`) matched to at least one real citizen obstacle report (`39,226` total reports, `10,338` unique open).
 
 ---
 
@@ -35,8 +36,8 @@ A central scientific guardrail of this project is that **missing OpenStreetMap t
 While continuous bicycle lanes (`highway=cycleway`, `bicycle=yes`, `cycleway=*`) provide valuable supporting evidence of smooth surfaces and ramped curb transitions along Bangkok corridors, **automatically classifying bicycle infrastructure as wheelchair-accessible introduces false-positive errors**:
 
 1. **Corridor Volume Divergence & Locality Guardrails:**
-   * Under unified rules (`width_m < 1.50 m` flags **`543`** narrow barriers), locality-guarded node curb propagation (**`24.26 km`**, blocking **`4`** long unsplit curb ways), and guarded CV fusion (**`18.53 km`**, blocking **`245`** long unsplit CV-snapped ways from over-certifying multi-hundred-meter polylines), verified wheelchair corridors total **`77.88 km`** citywide (**`519`** footways).
-   * Meanwhile, **`1,768` segments (`534.26 km`, including `245.75 km` dedicated cycleways)** remain strictly isolated into **`bicycle_mobility_score`** (mean `31.07`), zero-weighted inside **`wheelchair_accessibility_score`** (mean `56.27`), and excluded (`network_type == 'cycleway'`) from wheelchair routing.
+   * Under unified rules (`width_m < 1.50 m` flags **`730` bbox / `712` district-joined** narrow barriers), locality-guarded node curb propagation (**`6.21 km` / `50` segs**, excluding **`14`** long unsplit curb ways), and obstacle-gated CV fusion (**`0.18 km` / `4` segs**), verified wheelchair corridors total **`44.10 km`** citywide (**`323`** footways: `25.14 km` Measured / `18.95 km` Inferred).
+   * Actual non-subtracted 50-district totals (`3,056.80 km` / `23,245` ways): `2,190.10 km` (`20,423`) `walkable_unverified`, `326.88 km` (`738`) `inaccessible`, and **`495.71 km` (`1,761` segments, including `213.09 km` dedicated cycleways)** strictly isolated into **`bicycle_mobility_score`** (mean `31.38`), zero-weighted inside **`wheelchair_accessibility_score`** (mean `46.41`), and excluded (`network_type == 'cycleway'`) from wheelchair routing.
 2. **Stairways with Bicycle Channels (`ramp:bicycle=yes`):**
    * Exactly **17 stairways** in Bangkok carry `ramp:bicycle=yes` without `wheelchair=yes`.
    * In Bangkok, `ramp:bicycle=yes` frequently denotes narrow metal U-channels bolted onto concrete steps for pushing a two-wheeled bicycle by hand—which are **completely unusable by a four-wheeled wheelchair**.

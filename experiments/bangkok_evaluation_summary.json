@@ -2,14 +2,27 @@
   "districts_evaluated": 50,
   "total_bangkok_area_km2": 1567.39,
   "total_footway_segments": 23256,
+  "district_footway_segments": 23245,
   "total_footway_length_km": 3056.8,
   "total_crossings": 17673,
   "total_stair_segments": 2656,
+  "total_stair_length_km": 31.93,
+  "unramped_stair_segments": 2635,
+  "bicycle_ramped_stair_segments": 17,
+  "wheelchair_ramped_stair_segments": 4,
   "total_barrier_curb_nodes": 9606,
-  "total_elevator_nodes": 77,
   "total_road_segments": 218136,
   "total_road_length_km": 28423.08,
+  "verified_wheelchair_segments": 323,
   "verified_wheelchair_km": 44.1,
+  "walkable_unverified_segments": 20423,
+  "walkable_unverified_km": 2190.1,
+  "inaccessible_segments": 738,
+  "inaccessible_km": 326.88,
+  "bicycle_shared_segments": 1761,
+  "bicycle_shared_evidence_km": 495.71,
+  "cycleway_segments": 712,
+  "cycleway_length_km": 213.09,
   "verified_wheelchair_by_source_km": {
     "cv_detection": 0.18,
     "ground_truth_audit": 0.15,
@@ -18,25 +31,128 @@
     "osm_inferred_pedestrian_street": 12.74,
     "regulatory_width_and_surface": 23.57
   },
+  "verified_wheelchair_by_source_counts": {
+    "cv_detection": 4,
+    "ground_truth_audit": 2,
+    "node_curb_propagation": 50,
+    "osm_explicit": 35,
+    "osm_inferred_pedestrian_street": 81,
+    "regulatory_width_and_surface": 151
+  },
+  "verified_wheelchair_open_traffy_count": 72,
+  "verified_wheelchair_open_traffy_by_source": {
+    "ground_truth_audit": 2,
+    "node_curb_propagation": 33,
+    "osm_explicit": 5,
+    "osm_inferred_pedestrian_street": 25,
+    "regulatory_width_and_surface": 7
+  },
+  "verified_wheelchair_evidence_taxonomy": {
+    "measured_km": 25.14,
+    "measured_segments": 192,
+    "inferred_km": 18.95,
+    "inferred_segments": 131
+  },
+  "path_classification_breakdown": {
+    "district_50": {
+      "verified_wheelchair": {
+        "segments": 323,
+        "length_km": 44.1,
+        "share_pct": 1.44
+      },
+      "walkable_unverified": {
+        "segments": 20423,
+        "length_km": 2190.1,
+        "share_pct": 71.65
+      },
+      "inaccessible": {
+        "segments": 738,
+        "length_km": 326.88,
+        "share_pct": 10.69
+      },
+      "bicycle_shared_evidence": {
+        "segments": 1761,
+        "length_km": 495.71,
+        "share_pct": 16.22
+      },
+      "barrier_stairs": {
+        "segments": 0,
+        "length_km": 0.0,
+        "share_pct": 0.0
+      },
+      "total": {
+        "segments": 23245,
+        "length_km": 3056.8
+      }
+    },
+    "bbox_layer": {
+      "verified_wheelchair": {
+        "segments": 323,
+        "length_km": 44.1,
+        "share_pct": 1.42
+      },
+      "walkable_unverified": {
+        "segments": 20430,
+        "length_km": 2200.45,
+        "share_pct": 70.87
+      },
+      "inaccessible": {
+        "segments": 739,
+        "length_km": 327.46,
+        "share_pct": 10.55
+      },
+      "bicycle_shared_evidence": {
+        "segments": 1764,
+        "length_km": 533.08,
+        "share_pct": 17.17
+      },
+      "barrier_stairs": {
+        "segments": 0,
+        "length_km": 0.0,
+        "share_pct": 0.0
+      },
+      "total": {
+        "segments": 23256,
+        "length_km": 3105.08
+      }
+    },
+    "stairs": {
+      "total_segments": 2656,
+      "total_length_km": 31.93,
+      "wheelchair_ramped_segments": 4,
+      "bicycle_ramped_segments": 17,
+      "unramped_segments": 2635
+    }
+  },
+  "width_compliance_summary": {
+    "osm_measured_ped_segments": 279,
+    "osm_compliant_ped_segments": 182,
+    "osm_compliant_pct": 65.23,
+    "cv_measured_ped_segments": 622,
+    "cv_compliant_ped_segments": 16,
+    "cv_compliant_pct": 2.57,
+    "unknown_width_ped_segments": 20557
+  },
   "sub_1_50m_barriers_detected": 730,
-  "bicycle_shared_evidence_km": 495.71,
-  "cycleway_length_km": 213.09,
-  "mean_wheelchair_accessibility_score": 46.75,
-  "mean_accessibility_score": 46.75,
-  "median_accessibility_score": 45.94,
-  "std_accessibility_score": 8.12,
+  "cv_blocked_by_active_obstacle_count": 2,
+  "cv_obstacle_blocked_count": 2315,
+  "mean_wheelchair_accessibility_score": 46.41,
+  "mean_accessibility_score": 46.41,
+  "median_accessibility_score": 44.72,
+  "std_accessibility_score": 8.1,
   "mean_bicycle_mobility_score": 31.38,
   "median_bicycle_mobility_score": 26.95,
   "mean_data_confidence_score": 48.88,
-  "accessibility_confidence_pearson_r": 0.5577,
+  "accessibility_confidence_pearson_r": 0.5284,
   "quadrant_counts": {
-    "Verified Accessible Leader": 15,
-    "Data-Sparse / Needs Survey": 15,
-    "Promising Under-Tagged": 10,
-    "Mapped Priority Deficit": 10
+    "Verified Accessible Leader": 14,
+    "Data-Sparse / Needs Survey": 14,
+    "Promising Under-Tagged": 11,
+    "Mapped Priority Deficit": 11
   },
   "footway_distribution_gini": 0.3169,
-  "accessibility_score_gini": 0.0958,
+  "accessibility_score_gini": 0.0959,
+  "boundary_note": "Geofabrik bbox layer contains 23256 footway segments vs 23245 summed across the 50 official Bangkok administrative district polygons (delta=11 perimeter/non-Bangkok bbox segments); district-level scores and KPIs reflect strictly polygon-joined Bangkok features.",
   "spatial_inference_lift": {
     "total_road_segments": 218136,
     "explicit_osm_yes": 0,
@@ -58,6 +174,7 @@
     "arterial_unknown_pct": 50.02,
     "lift_note": "Full Geofabrik PBF all-roads pass (218,136 ways) recorded confirmed sidewalk presence (19,407 total / 5,692 arterials) without splitting explicit centerline tags from spatially inferred parallel footways; multiplier omitted rather than dividing by zero."
   },
+  "network_continuity": {},
   "top_5_districts": [
     {
       "district_name_en": "Phra Nakhon",
@@ -139,6 +256,9 @@
       "bicycle_mobility_grade": "B (Moderate-High)"
     }
   ],
+  "mean_wheelchair_lcc_ratio": 0.0917,
+  "mean_pedestrian_lcc_ratio": 0.1117,
+  "total_open_traffy_unique": 10338,
   "traffy_summary": {
     "total_obstacles": 39226,
     "open_obstacles": 10338,
@@ -214,49 +334,6 @@
     ],
     "source": "Traffy Fondue BMA Official Public API (publicapi.traffy.in.th/share/teamchadchart/search)"
   },
-  "osm_tag_enrichment_summary": {
-    "model": "LightGBM 5-fold district-grouped CV (+ Mapillary 3D features)",
-    "footways_enriched": 23256,
-    "mapillary_3d_features_used": 89856,
-    "raw_osm_missingness_pct": {
-      "footway_width_unknown_pct": 97.96,
-      "footway_surface_unknown_pct": 68.54,
-      "footway_wheelchair_unknown_pct": 99.76,
-      "crossing_kerb_unknown_pct": 99.82,
-      "crossing_signals_unknown_pct": 95.48,
-      "crossing_tactile_unknown_pct": 99.59,
-      "stairs_ramp_unknown_pct": 89.31,
-      "stairs_handrail_unknown_pct": 78.88,
-      "road_sidewalk_unknown_pct": 90.8,
-      "arterial_road_sidewalk_unknown_pct": 50.02
-    },
-    "cv_measured_width_added": 1420,
-    "cv_curb_ramp_segments": 778,
-    "cv_tactile_segments": 172,
-    "width_model": {
-      "n_train_measured": 1895,
-      "cv_mae_m": 0.8118,
-      "cv_rmse_m": 1.0119
-    },
-    "curb_ramp_model": {
-      "n_pos": 778,
-      "cv_roc_auc": 0.9497,
-      "cv_pr_auc": 0.4273
-    },
-    "tactile_model": {
-      "n_pos": 172,
-      "cv_roc_auc": 0.9054,
-      "cv_pr_auc": 0.1848
-    },
-    "note": "ML-imputed attributes stay strictly in separate ml_* columns and NEVER overwrite osm_explicit or measured values."
-  },
-  "mapillary_3d_features_count": 89856,
-  "cv_blocked_by_active_obstacle_count": 2,
-  "cv_obstacle_blocked_count": 2315,
-  "mean_pedestrian_lcc_ratio": 0.1117,
-  "mean_wheelchair_lcc_ratio": 0.0917,
-  "total_open_traffy_unique": 10338,
-  "boundary_note": "Geofabrik bbox layer contains 23256 footway segments vs 23245 summed across the 50 official Bangkok administrative district polygons (delta=11 perimeter/non-Bangkok bbox segments); district-level road_segments total 211098 vs 218136 bbox ways. District-level scores and KPIs reflect strictly polygon-joined Bangkok features.",
   "validation_accuracy_summary": {
     "total_rows": 180,
     "n_unclear": 0,
@@ -452,6 +529,94 @@
       "stairs": 2,
       "no": 1
     }
+  },
+  "osm_tag_enrichment_summary": {
+    "model": "LightGBM 5-fold district-grouped CV (+ Mapillary 3D features)",
+    "footways_enriched": 23256,
+    "mapillary_3d_features_used": 89856,
+    "raw_osm_missingness_pct": {
+      "footway_width_unknown_pct": 97.96,
+      "footway_surface_unknown_pct": 68.54,
+      "footway_wheelchair_unknown_pct": 99.76,
+      "crossing_kerb_unknown_pct": 99.82,
+      "crossing_signals_unknown_pct": 95.48,
+      "crossing_tactile_unknown_pct": 99.59,
+      "stairs_ramp_unknown_pct": 89.31,
+      "stairs_handrail_unknown_pct": 78.88,
+      "road_sidewalk_unknown_pct": 90.8,
+      "arterial_road_sidewalk_unknown_pct": 50.02
+    },
+    "cv_measured_width_added": 1420,
+    "cv_curb_ramp_segments": 778,
+    "cv_tactile_segments": 172,
+    "width_model": {
+      "n_train_measured": 1895,
+      "cv_mae_m": 0.8118,
+      "cv_rmse_m": 1.0119
+    },
+    "curb_ramp_model": {
+      "n_pos": 778,
+      "cv_roc_auc": 0.9497,
+      "cv_pr_auc": 0.4273
+    },
+    "tactile_model": {
+      "n_pos": 172,
+      "cv_roc_auc": 0.9054,
+      "cv_pr_auc": 0.1848
+    },
+    "note": "ML-imputed attributes stay strictly in separate ml_* columns and NEVER overwrite osm_explicit or measured values."
+  },
+  "district_crossings": 8440,
+  "district_barrier_curb_nodes": 6974,
+  "district_road_segments": 211098,
+  "district_road_length_km": 27159.52,
+  "total_elevator_nodes": 77,
+  "cv_statistics_reconciliation": {
+    "street_photos_evaluated_total": 3951,
+    "street_photos_by_source": {
+      "traffy_before": 2912,
+      "traffy_after": 897,
+      "kartaview": 115,
+      "panoramax": 27
+    },
+    "sqlite_cv_obstacle_records_total": 3251,
+    "sqlite_cv_active_open_count": 2628,
+    "sqlite_cv_traffy_after_resolved_count": 623,
+    "cv_matched_footways_count": 2473,
+    "cv_obstacle_flagged_footways_count": 2315,
+    "pre_guardrail_raw_cv_width_candidates": 1420,
+    "pre_guardrail_raw_cv_curb_ramp_candidates": 778,
+    "pre_guardrail_raw_cv_tactile_candidates": 172,
+    "post_guardrail_cv_width_applied_count": 646,
+    "post_guardrail_cv_width_narrow_barrier_count": 630,
+    "post_guardrail_cv_width_compliant_unblocked_count": 16,
+    "post_guardrail_cv_curb_ramp_count": 16,
+    "post_guardrail_cv_tactile_count": 3,
+    "cv_rule_blocked_by_active_obstacle_count": 2,
+    "cv_narrow_inaccessible_enforced_count": 629,
+    "cv_promoted_verified_wheelchair_count": 4,
+    "cv_promoted_verified_wheelchair_km": 0.18,
+    "definitions": {
+      "street_photos_evaluated_total": "Geo-tagged Bangkok photos evaluated by MobileNetV3-Large in bangkok_cv_detections.geojson.gz.",
+      "sqlite_cv_obstacle_records_total": "Obstacle records extracted into SQLite (active detections plus traffy_after post-fix photos normalized to resolved).",
+      "cv_matched_footways_count": "Footway segments spatially matched within 20 m of CV imagery (legacy key: cv_verified_footways_count). Does NOT mean wheelchair-certified.",
+      "cv_obstacle_flagged_footways_count": "CV-matched footways where imagery detected an obstacle or passable_prob < 0.5, blocking positive wheelchair promotion.",
+      "pre_guardrail_raw_cv_width_candidates": "Pre-guardrail CV estimates referenced by LightGBM tag enrichment prior to active-obstacle and open-Traffy gating.",
+      "post_guardrail_cv_width_applied_count": "CV width measurements retained after obstacle/Traffy gating (narrow <1.50 m barriers are always retained; >=1.50 m only when unblocked).",
+      "cv_promoted_verified_wheelchair_count": "Footways certified verified_wheelchair solely from unblocked CV evidence (0 active open Traffy conflicts)."
+    }
+  },
+  "raw_osm_missingness_pct": {
+    "footway_width_unknown_pct": 97.96,
+    "footway_surface_unknown_pct": 68.54,
+    "footway_wheelchair_unknown_pct": 99.76,
+    "crossing_kerb_unknown_pct": 99.82,
+    "crossing_signals_unknown_pct": 95.48,
+    "crossing_tactile_unknown_pct": 99.59,
+    "stairs_ramp_unknown_pct": 89.31,
+    "stairs_handrail_unknown_pct": 78.88,
+    "road_sidewalk_unknown_pct": 90.8,
+    "arterial_road_sidewalk_unknown_pct": 50.02
   },
   "local_curb_ramp_long_unsplit_ways_excluded": 14
 }

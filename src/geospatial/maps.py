@@ -441,11 +441,18 @@ def create_bangkok_explorer_hero_card(
     rail = mpatches.Rectangle((0.0, 0.0), 0.008, 1.0, transform=fig.transFigure, facecolor="#0369a1", edgecolor="none")
     fig.patches.append(rail)
 
-    # Real KPI values from processed data (zero invented stats)
-    total_fw_km = float(eval_summary.get("total_footway_length_km", 3105.08))
-    verified_km = float(eval_summary.get("verified_wheelchair_km", 77.88))
-    verified_pct = (verified_km / total_fw_km * 100.0) if total_fw_km > 0 else 0.0
-    width_miss_pct = float(error_audit.get("attribute_missingness_pct", {}).get("footway_width_unknown_pct", 97.96))
+    # Real KPI values from processed data (zero hardcoded numeric fallbacks)
+    total_fw_km_raw = eval_summary.get("total_footway_length_km")
+    verified_km_raw = eval_summary.get("verified_wheelchair_km")
+    bike_km_raw = eval_summary.get("bicycle_shared_evidence_km")
+    miss_map = error_audit.get("raw_osm_missingness_pct") or error_audit.get("attribute_missingness_pct") or {}
+    width_miss_raw = miss_map.get("footway_width_unknown_pct")
+
+    total_fw_km = float(total_fw_km_raw) if total_fw_km_raw is not None else None
+    verified_km = float(verified_km_raw) if verified_km_raw is not None else None
+    bike_km = float(bike_km_raw) if bike_km_raw is not None else None
+    width_miss_pct = float(width_miss_raw) if width_miss_raw is not None else None
+    verified_pct = (verified_km / total_fw_km * 100.0) if (verified_km is not None and total_fw_km and total_fw_km > 0) else None
 
     # Read deduplicated barrier count from SQLite if present, otherwise sum known sources
     from src.network.multimodal_router import DEFAULT_OBSTACLES_SQLITE_PATH, count_obstacles_sqlite
@@ -454,17 +461,17 @@ def create_bangkok_explorer_hero_card(
     if obs_counts["total"] > 0:
         barriers_total = obs_counts["total"]
     else:
-        traffy_n = int(eval_summary.get("traffy_summary", {}).get("total_obstacles", 0) or 0)
-        barriers_total = traffy_n + int(eval_summary.get("total_stair_segments", 0)) + int(eval_summary.get("sub_1_50m_barriers_detected", 0))
+        traffy_n = int((eval_summary.get("traffy_summary") or {}).get("total_obstacles") or 0)
+        barriers_total = traffy_n + int(eval_summary.get("total_stair_segments") or 0) + int(eval_summary.get("sub_1_50m_barriers_detected") or 0)
 
     # Left column typography & KPI tiles
-    fig.text(0.042, 0.875, "50 BANGKOK DISTRICTS  ·  WHEELCHAIR DECISION SUPPORT", fontsize=6.6, fontweight="bold", color="#0369a1")
+    fig.text(0.042, 0.875, "50 BANGKOK DISTRICTS  ·  WALKING, WHEELCHAIR & CYCLING SUPPORT", fontsize=6.4, fontweight="bold", color="#0369a1")
     fig.text(0.042, 0.725, "Bangkok Sidewalk\nAccessibility Explorer", fontsize=19.5, fontweight="bold", color="#0f172a", linespacing=1.12)
     fig.text(
         0.042,
         0.585,
-        "Understand sidewalk conditions, spot mapped & reported\nbarriers, and plan smarter trips — not a route guarantee.",
-        fontsize=8.2,
+        "Understand walking, wheelchair & cycling conditions, spot mapped\nand reported barriers — advisory only, not a route guarantee.",
+        fontsize=8.1,
         color="#475569",
         linespacing=1.42,
     )
@@ -487,11 +494,15 @@ def create_bangkok_explorer_hero_card(
         chip_x += chip_w + 0.016
 
     # 4 KPI metric tiles (2x2 grid)
+    ver_val = f"{verified_km:.1f} km" if verified_km is not None else "N/A"
+    ver_sub = f"Verified WC ({verified_pct:.1f}%)" if verified_pct is not None else "Verified WC paths"
+    miss_val = f"{width_miss_pct:.1f}%" if width_miss_pct is not None else "N/A"
+    bike_val = f"{round(bike_km):,} km" if bike_km is not None else "N/A"
     kpis = [
-        (0.042, 0.255, f"{verified_km:.1f} km", f"Verified paths ({verified_pct:.1f}%)", "#059669"),
-        (0.252, 0.255, f"{width_miss_pct:.1f}%", "Paths missing width tag", "#be123c"),
+        (0.042, 0.255, ver_val, ver_sub, "#059669"),
+        (0.252, 0.255, miss_val, "Raw OSM missing width", "#be123c"),
         (0.042, 0.085, f"{barriers_total:,}", "Mapped & reported barriers", "#d97706"),
-        (0.252, 0.085, f"{round(total_fw_km):,} km", "Mapped Bangkok footpaths", "#0369a1"),
+        (0.252, 0.085, bike_val, "Bike / shared (isolated)", "#ea580c"),
     ]
     for kx, ky, val, sub, accent in kpis:
         card = mpatches.FancyBboxPatch(

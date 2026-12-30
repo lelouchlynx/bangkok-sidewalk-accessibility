@@ -80,6 +80,17 @@ _PRESERVED_ROAD_COLUMNS = (
     "arterial_sidewalk_unknown",
 )
 
+_PRESERVED_CROSSING_BARRIER_COLUMNS = (
+    "crossing_count",
+    "signalized_crossings",
+    "marked_crossings",
+    "curb_lowered_crossings",
+    "tactile_crossings",
+    "barrier_node_count",
+    "physical_obstacle_nodes",
+    "accessible_curb_nodes",
+)
+
 _VALIDATION_METADATA_PREFIXES = ("ground_truth_", "visible_barriers_")
 _VALIDATION_METADATA_KEYS = frozenset({
     "auditor_method",
@@ -161,10 +172,11 @@ def _check_richer_geofabrik_guard(
 
 
 def _apply_preserved_road_columns(gdf_districts_agg, existing_results_df):
-    """Copy richer Geofabrik road columns onto gdf_districts_agg and recompute road ratios."""
+    """Copy richer Geofabrik road, crossing & barrier columns onto gdf_districts_agg and recompute ratios."""
     import geopandas as gpd
 
-    available = [c for c in _PRESERVED_ROAD_COLUMNS if c in existing_results_df.columns]
+    candidate_cols = _PRESERVED_ROAD_COLUMNS + _PRESERVED_CROSSING_BARRIER_COLUMNS
+    available = [c for c in candidate_cols if c in existing_results_df.columns]
     if not available:
         return gdf_districts_agg
 
