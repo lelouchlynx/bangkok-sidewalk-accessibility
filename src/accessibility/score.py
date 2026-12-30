@@ -163,7 +163,7 @@ def compute_district_accessibility_scores(gdf_districts_agg: gpd.GeoDataFrame) -
     )
     s_verified_share = _robust_min_max_scale(wc_len_ratio, q_high=0.90)
     w_comp_ratio = (
-        df["width_compliant_among_measured_ratio"]
+        pd.to_numeric(df["width_compliant_among_measured_ratio"], errors="coerce").fillna(0.0)
         if "width_compliant_among_measured_ratio" in df.columns
         else pd.Series(0.0, index=df.index)
     )
