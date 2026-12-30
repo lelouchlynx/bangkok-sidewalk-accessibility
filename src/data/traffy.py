@@ -624,10 +624,18 @@ def _ensure_geometry_from_lat_lon(df: pd.DataFrame) -> gpd.GeoDataFrame:
     return normalize_traffy_records(df, filter_bangkok_bbox=True)
 
 
-def load_traffy_obstacles(path: Path | str) -> gpd.GeoDataFrame:
+def load_traffy_obstacles(
+    path: Path | str,
+    source_filter: Optional[str] = "traffy",
+) -> gpd.GeoDataFrame:
     """
     Load normalized Traffy Fondue obstacle records from `.sqlite`, `.geojson`,
     `.geojson.gz`, `.parquet`, or `.csv` cleanly into an EPSG:4326 GeoDataFrame.
+
+    When loading from `.sqlite`/`.db`, `source_filter` defaults to `"traffy"` so
+    OSM and CV rows stored in the combined obstacles table are excluded from
+    Traffy-only counts and snapping. Pass `source_filter=None` or `"all"` to
+    load all sources.
     """
     p = Path(path)
     if not p.exists():
@@ -637,7 +645,23 @@ def load_traffy_obstacles(path: Path | str) -> gpd.GeoDataFrame:
     if name_lower.endswith(".sqlite") or name_lower.endswith(".db"):
         conn = sqlite3.connect(str(p))
         try:
-            df = pd.read_sql_query("SELECT * FROM obstacles", conn)
+            cols = {str(r[1]).lower() for r in conn.execute("PRAGMA table_info(obstacles)").fetchall()}
+            src_norm = "" if source_filter is None else str(source_filter).strip().lower()
+            if src_norm and src_norm != "all" and "source" in cols:
+                if src_norm == "traffy":
+                    df = pd.read_sql_query(
+                        "SELECT * FROM obstacles WHERE LOWER(COALESCE(source, 'traffy')) LIKE ?",
+                        conn,
+                        params=("traffy%",),
+                    )
+                else:
+                    df = pd.read_sql_query(
+                        "SELECT * FROM obstacles WHERE LOWER(COALESCE(source, 'traffy')) = ?",
+                        conn,
+                        params=(src_norm,),
+                    )
+            else:
+                df = pd.read_sql_query("SELECT * FROM obstacles", conn)
         finally:
             conn.close()
         return _ensure_geometry_from_lat_lon(df)
@@ -861,8 +885,8 @@ def snap_traffy_to_segments(
             max_open_sev = max(float(obs_sev[oi]) for oi in open_indices)
             eff_sev = min(1.0, max_open_sev + 0.05 * max(0, open_cnt - 1))
         else:
-            max_closed_sev = max(float(obs_sev[oi]) for oi in unique_o)
-            eff_sev = max_closed_sev * 0.35
+            # Resolved-only tickets keep historical counts/category but incur zero routing penalty.
+            eff_sev = 0.0
 
         out.iloc[s_i, col_cnt] = total_cnt
         out.iloc[s_i, col_open] = open_cnt
