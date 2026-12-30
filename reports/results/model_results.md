@@ -11,15 +11,16 @@
 | Infrastructure Metric | Bangkok Citywide Total (Geofabrik PBF + Fusion) | Lumphini Pilot Total |
 | :--- | ---: | ---: |
 | **Administrative Units Evaluated** | **50 Districts (Khet)** (`1,567.39 km²`) | **1 Subdistrict (Khwaeng)** (`3.39 km²`) |
-| **Dedicated Footway & Cycleway Segments** | **23,256** (`3,105.08 km`) | **428** (`42.62 km`) |
-| **Verified Wheelchair-Accessible Corridors** | **77.88 km** (`24.26` guarded curb, `23.62` reg. width/surface, `18.53` CV within 300 m guard, `11.32` explicit OSM, `0.15` field audit) | **1.35 km** (post-fusion) |
-| **Sub-1.50 m Narrow Barriers Enforced** | **543 segments** (`245` long unsplit CV-snapped ways excluded by 300 m guard) | **1 segment** |
-| **Bicycle & Shared Pedestrian-Cycle Evidence** | **1,768 segments** (`534.26 km` total, including `245.75 km` dedicated cycleways) | **57 segments** (`7.87 km`) |
-| **Pedestrian Crossing Nodes** | **17,673** | **232** |
-| **Stair Barriers (`highway=steps`)** | **2,656** | **57** (`0.68 km`) |
-| **Curb, Tactile & Physical Barrier Nodes** | **9,606** | **148** |
+| **Dedicated Footway & Cycleway Segments** | **23,256 bbox (`3,105.08 km`) / 23,245 in 50 Khet (`3,056.80 km`)** | **428** (`42.62 km`) |
+| **Verified Wheelchair-Accessible Corridors** | **44.10 km** (`323` segs, `1.44%`: `23.57` reg., `12.74` inferred ped street, `6.21` curb, `1.24` explicit OSM, `0.18` CV, `0.15` audit) | **1.35 km** (post-fusion) |
+| **Walkable Unverified Paths (Explicit Unknown)** | **2,190.10 km** (`20,423` segs in 50 Khet, `71.65%`) | — |
+| **Inaccessible / `<1.50 m` Barrier Paths** | **326.88 km** (`738` segs in 50 Khet, `10.69%`; `712` narrow `<1.50 m` / `730` bbox) | **1 segment** |
+| **Bicycle & Shared Pedestrian-Cycle Evidence** | **495.71 km** (`1,761` segs in 50 Khet, `16.22%`, incl. `213.09 km` cycleways) | **57 segments** (`7.87 km`) |
+| **Pedestrian Crossing Nodes** | **17,673 bbox / 8,440 district-joined** | **232** |
+| **Stair Barriers (`highway=steps`)** | **2,656** (`31.93 km`: `2,635` un-ramped, `17` bike-channel, `4` WC-ramped) | **57** (`0.68 km`) |
+| **Curb, Tactile & Physical Barrier Nodes** | **9,606 bbox / 6,974 district-joined** | **148** |
 | **Mapped Elevator Nodes** | **77** | — |
-| **Analyzed Road Network Segments** | **218,136** (`28,423.08 km`) | **936** (`83.71 km`) |
+| **Analyzed Road Network Segments** | **218,136 bbox (`28,423.08 km`) / 211,098 district-joined (`27,159.52 km`)** | **936** (`83.71 km`) |
 
 ---
 
@@ -40,7 +41,7 @@ Directly querying `sidewalk=yes/both/left/right` on OSM road centerlines severel
 
 ## 3. Bangkok 50-District Accessibility Score Distribution
 
-Across all 50 districts, Stream A **Wheelchair Accessibility Score (`0–100`)** (with bicycle infrastructure strictly excluded) has a mean of **56.27**, a median of **54.80**, a standard deviation of **8.80**, and a spatial Gini coefficient of **0.0870**. Stream B **Bicycle Mobility Score (`0–100`)** is reported separately (mean **31.07**, median **26.14**). Mean OSM `data_confidence_score` is **49.49**, correlation between wheelchair score and confidence is **r = 0.8195**, and 2D district quadrants classify all 50 districts into **Verified Accessible Leader (20)**, **Data-Sparse / Needs Survey (20)**, **Promising Under-Tagged (5)**, and **Mapped Priority Deficit (5)**.
+Across all 50 districts, Stream A **Wheelchair Accessibility Score (`0–100`)** (bicycle infrastructure strictly excluded; matched OSM/audit width-compliance domains `182 / 279` = `65.23%`) has a mean of **46.41**, median **44.72**, std **8.10**, and spatial Gini coefficient **0.0959**. Stream B **Bicycle Mobility Score (`0–100`)** is reported separately (mean **31.38**, median **26.95**). Mean OSM `data_confidence_score` is **48.88**, correlation between wheelchair score and confidence is **r = 0.5284**, and 2D quadrants classify all 50 districts into **Verified Accessible Leader (14)**, **Data-Sparse / Needs Survey (14)**, **Promising Under-Tagged (11)**, and **Mapped Priority Deficit (11)**. *(Tables below show the pre-refresh baseline from an earlier scoring wave; see `experiments/results.csv` and `experiments/bangkok_evaluation_summary.json` for the authoritative current 50-district table: Top 5 Phra Nakhon `63.35`, Samphanthawong `62.67`, Bang Sue `59.44`, Thawi Watthana `59.18`, Lat Krabang `59.08`; Bottom 5 Lat Phrao `25.59`, Wang Thonglang `28.71`, Nong Chok `32.71`, Bang Kapi `35.12`, Vadhana `36.74`.)*
 
 ### 3.1 Top 10 Districts by Stream A: Wheelchair Accessibility Score
 | Rank | District (English) | District (Thai) | Wheelchair Score (`0–100`) | Grade | Data Confidence | Footway (`km`) | Verified WC (`km`) | Bicycle Score (`0–100`) | Shared Bike (`km`) |
