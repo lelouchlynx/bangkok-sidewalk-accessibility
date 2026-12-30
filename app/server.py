@@ -41,19 +41,24 @@ logger = logging.getLogger("DashboardServer")
 _GRAPH_LOCK = threading.Lock()
 _PLACES_LOCK = threading.Lock()
 _OSM_OBS_LOCK = threading.Lock()
+_DISTRICTS_LOCK = threading.Lock()
+_ROUTE_SEMAPHORE = threading.Semaphore(2)
 
 _MULTIMODAL_ROUTER: Optional[Any] = None
 _PLACES_INDEX: Optional[List[Dict[str, Any]]] = None
 _OSM_BARRIERS_CACHE: Optional[List[Dict[str, Any]]] = None
+_DISTRICTS_CACHE: Optional[Tuple[Tuple[str, int, int], pd.DataFrame]] = None
 
 # Configurable paths (can be patched cleanly in tests)
 _OBSTACLES_SQLITE_PATH: Path = PROJECT_ROOT / "data/processed/traffy/bangkok_traffy_obstacles.sqlite"
 _PLACES_INDEX_PATH: Path = PROJECT_ROOT / "data/processed/network/bangkok_places_index.json.gz"
 _EXPERIMENTS_DIR: Path = PROJECT_ROOT / "experiments"
 
-# Strict Bangkok bounding box for coordinate sanity checks
+# Strict Bangkok bounding box & max route distance for sanity checks
 _BKK_LAT_MIN, _BKK_LAT_MAX = 13.3, 14.2
 _BKK_LON_MIN, _BKK_LON_MAX = 100.1, 101.1
+_MAX_ROUTE_DISTANCE_KM = 60.0
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 _VALID_ROUTE_MODES = frozenset({"all", "wheelchair", "bicycle", "ambulatory"})
 _VALID_OBSTACLE_SOURCES = frozenset({"all", "traffy", "cv", "osm"})
@@ -180,6 +185,44 @@ def _get_osm_barriers_cache() -> List[Dict[str, Any]]:
         return _OSM_BARRIERS_CACHE
 
 
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Compute great-circle distance in km between two WGS84 points."""
+    r_km = 6371.0
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lam = math.radians(lon2 - lon1)
+    a = math.sin(d_phi / 2.0) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lam / 2.0) ** 2
+    return 2.0 * r_km * math.asin(min(1.0, math.sqrt(a)))
+
+
+def _extract_host_without_port(host_header: str) -> str:
+    """Extract normalized hostname from HTTP Host header (supporting IPv6 brackets)."""
+    h = (host_header or "").strip().lower()
+    if not h:
+        return ""
+    if h.startswith("["):
+        end = h.find("]")
+        if end == -1:
+            return ""
+        return h[1:end]
+    if h.count(":") == 1:
+        return h.rsplit(":", 1)[0]
+    return h
+
+
+def _get_districts_df_cached(results_csv: Path) -> pd.DataFrame:
+    """Load experiments/results.csv with mtime+size-keyed in-memory caching."""
+    global _DISTRICTS_CACHE
+    stat = results_csv.stat()
+    cache_key = (str(results_csv.resolve()), stat.st_mtime_ns, stat.st_size)
+    with _DISTRICTS_LOCK:
+        if _DISTRICTS_CACHE is not None and _DISTRICTS_CACHE[0] == cache_key:
+            return _DISTRICTS_CACHE[1]
+        df = pd.read_csv(results_csv)
+        _DISTRICTS_CACHE = (cache_key, df)
+        return df
+
+
 def _read_optional_json(path: Path) -> Optional[Dict[str, Any]]:
     if not path.is_file():
         return None
@@ -256,13 +299,28 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
             },
         )
 
+    def _check_loopback_host(self) -> bool:
+        """Mitigate DNS rebinding when bound to a loopback interface."""
+        server_addr = getattr(self.server, "server_address", None)
+        bound_host = str(server_addr[0]).strip().lower() if server_addr else ""
+        if bound_host.startswith("[") and bound_host.endswith("]"):
+            bound_host = bound_host[1:-1]
+        if bound_host not in _LOOPBACK_HOSTS:
+            return True
+        host_header = self.headers.get("Host", "")
+        parsed_host = _extract_host_without_port(host_header)
+        if parsed_host in _LOOPBACK_HOSTS:
+            return True
+        self._send_json(403, {"error": "Forbidden Host header."})
+        return False
+
     def _handle_districts(self, query: str) -> None:
         results_csv = _EXPERIMENTS_DIR / "results.csv"
         if not results_csv.exists():
             self._send_json(404, {"error": "experiments/results.csv not found. Run pipeline first."})
             return
         try:
-            df = pd.read_csv(results_csv)
+            df = _get_districts_df_cached(results_csv)
             qs = parse_qs(query)
             q_str = qs.get("q", [""])[0].strip().lower()[:100]
             quad_str = qs.get("quadrant", [""])[0].strip()[:80]
@@ -295,6 +353,8 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
             for lat, lon in ((o_parts[0], o_parts[1]), (d_parts[0], d_parts[1])):
                 if not (_BKK_LAT_MIN <= lat <= _BKK_LAT_MAX and _BKK_LON_MIN <= lon <= _BKK_LON_MAX):
                     raise ValueError("Coordinates must lie within the Bangkok service area.")
+            if _haversine_km(o_parts[0], o_parts[1], d_parts[0], d_parts[1]) > _MAX_ROUTE_DISTANCE_KM:
+                raise ValueError(f"Straight-line route distance exceeds {_MAX_ROUTE_DISTANCE_KM:.0f} km limit.")
 
             mode_raw = qs.get("mode", ["all"])[0].strip().lower()
             if mode_raw not in _VALID_ROUTE_MODES:
@@ -304,6 +364,10 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
             avoid_obs = _parse_bool_flag(avoid_raw, "avoid_obstacles")
         except ValueError as exc:
             self._send_json(400, {"error": f"Invalid route parameters: {exc}"})
+            return
+
+        if not _ROUTE_SEMAPHORE.acquire(timeout=0.5):
+            self._send_json(429, {"error": "Routing busy, please retry"})
             return
 
         try:
@@ -324,6 +388,8 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
         except Exception:
             logger.exception("Live route computation failed")
             self._send_json(500, {"error": "Internal routing error."})
+        finally:
+            _ROUTE_SEMAPHORE.release()
 
     def _handle_obstacles(self, query: str) -> None:
         from src.network.multimodal_router import count_obstacles_sqlite, query_obstacles_sqlite
@@ -447,6 +513,8 @@ class AccessibilityDashboardHandler(SimpleHTTPRequestHandler):
         )
 
     def do_GET(self) -> None:
+        if not self._check_loopback_host():
+            return
         parsed = urlparse(self.path)
         path = parsed.path
 
