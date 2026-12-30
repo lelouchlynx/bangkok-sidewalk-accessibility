@@ -52,6 +52,23 @@ _ROAD_CONNECTOR_TYPES = frozenset({
 })
 _YES_VALUES = frozenset({"yes", "true", "1", "designated", "permissive"})
 
+UNSAFE_WC_ROAD_CONNECTOR_HIGHWAYS = frozenset({
+    "motorway",
+    "motorway_link",
+    "trunk",
+    "trunk_link",
+    "primary",
+    "primary_link",
+    "secondary",
+    "secondary_link",
+    "track",
+})
+TERTIARY_ROAD_CONNECTOR_HIGHWAYS = frozenset({
+    "tertiary",
+    "tertiary_link",
+})
+TERTIARY_ROAD_CONN_WC_PENALTY = 2.5
+
 # Obstacle penalty multipliers (applied when avoid_obstacles=True)
 OBS_PENALTY_WHEELCHAIR = 6.0
 OBS_PENALTY_BICYCLE = 5.0
@@ -223,6 +240,8 @@ def build_pedestrian_graph(
         has_curb_ramp = bool(row_utm.get("has_curb_ramp", False)) or net_lower in ("pedestrian_mall", "living_street")
         has_bike_ramp = _is_yes(row_utm.get("ramp_bicycle")) or _is_yes(row_utm.get("ramp:bicycle"))
 
+        hw_norm = highway or net_lower
+        is_unsafe_wc_road_conn = is_road_conn and (hw_norm in UNSAFE_WC_ROAD_CONNECTOR_HIGHWAYS)
         wheelchair_traversable = not (
             is_barrier_stair
             or is_too_narrow
@@ -230,6 +249,7 @@ def build_pedestrian_graph(
             or is_dedicated_cycleway
             or is_motorway
             or is_trunk
+            or is_unsafe_wc_road_conn
         )
         bicycle_forbidden = bicycle in ("no", "dismount")
         is_unramped_non_bike_stair = is_stair_geom and not has_bike_ramp and ev_class != "verified_wheelchair"
@@ -238,6 +258,8 @@ def build_pedestrian_graph(
         imp_factor = _surface_impedance_factor(surface, ev_class)
         if has_curb_ramp and ev_class != "verified_wheelchair" and not is_dedicated_cycleway:
             imp_factor = imp_factor * 0.95
+        if is_road_conn and hw_norm in TERTIARY_ROAD_CONNECTOR_HIGHWAYS:
+            imp_factor = imp_factor * TERTIARY_ROAD_CONN_WC_PENALTY
 
         bike_imp_factor = _bicycle_impedance_factor(
             surface=surface,
