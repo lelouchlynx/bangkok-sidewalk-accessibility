@@ -1,8 +1,8 @@
 {
   "attribute_missingness_pct": {
-    "footway_width_unknown_pct": 97.96,
+    "footway_width_unknown_pct": 95.18,
     "footway_surface_unknown_pct": 68.54,
-    "footway_wheelchair_unknown_pct": 99.76,
+    "footway_wheelchair_unknown_pct": 99.75,
     "crossing_kerb_unknown_pct": 99.82,
     "crossing_signals_unknown_pct": 95.48,
     "crossing_tactile_unknown_pct": 99.59,
@@ -12,108 +12,120 @@
     "arterial_road_sidewalk_unknown_pct": 50.02
   },
   "post_fusion_coverage": {
-    "footway_width_osm_measured_pct": 2.05,
-    "footway_width_cv_measured_pct": 6.11,
-    "footway_width_ml_imputed_pct": 100.0,
-    "footway_curb_ramp_cv_or_osm_pct": 3.35,
-    "footway_tactile_cv_or_osm_pct": 0.74,
-    "footway_traffy_matched_pct": 35.46,
-    "raw_osm_note": "Raw OSM missingness is preserved transparently; CV measurements use width_status='cv_measured' and LightGBM imputations stay in separate ml_* columns."
+    "raw_osm_width_measured_count": 476,
+    "raw_osm_width_measured_pct": 2.05,
+    "cv_width_measured_count": 646,
+    "cv_width_measured_pct": 2.78,
+    "total_observed_width_count": 1122,
+    "total_observed_width_pct": 4.82,
+    "ml_predicted_width_count": 0,
+    "ml_predicted_width_pct": 0.0,
+    "ml_curb_ramp_prob_count": 0,
+    "ml_tactile_paving_prob_count": 0,
+    "cv_verified_footways_count": 2473,
+    "cv_obstacle_blocked_count": 2315,
+    "cv_blocked_by_active_obstacle_count": 2,
+    "traffy_tagged_footways_count": 8247,
+    "audit_note": "Raw OSM missingness percentages remain untouched in attribute_missingness_pct. CV-measured widths are recorded as width_status='cv_measured', and ML-imputed estimates are tracked strictly in separate ml_* columns (never faking width_status='measured')."
   },
   "bicycle_vs_wheelchair_divergence": {
-    "verified_wheelchair_footways": 519,
-    "bicycle_shared_unverified_footways": 1768,
+    "verified_wheelchair_footways": 323,
+    "bicycle_shared_unverified_footways": 1764,
     "stairs_with_bicycle_ramp_but_not_wheelchair": 17,
-    "sub_1_50m_barriers_detected": 543,
-    "local_curb_ramp_long_unsplit_ways_excluded": 4,
-    "scientific_guardrail": "Bicycle lanes and stair bike channels are isolated into bicycle_mobility_score and excluded from wheelchair scoring/routing. Bare zebra crossings never certify footways.",
-    "local_cv_long_unsplit_ways_excluded": 245
+    "sub_1_50m_barriers_detected": 730,
+    "local_curb_ramp_long_unsplit_ways_excluded": 14,
+    "scientific_guardrail": "Bicycle lanes (highway=cycleway, bicycle=yes) and bicycle stair channels (ramp:bicycle=yes) are isolated into a separate bicycle_mobility_score and excluded from wheelchair_accessibility_score and dedicated G_wheelchair cycleway routing. Bare zebra crossings no longer certify whole ways."
   },
   "topological_and_vertical_layer_risks": {
-    "elevated_or_underground_footway_segments": 3696,
-    "bridge_or_skywalk_segments": 3179,
+    "elevated_or_underground_footway_segments": 0,
+    "bridge_or_skywalk_segments": 0,
+    "explanation": "Elevated skywalks (layer=1/2) connect via highway=steps or elevators. Without explicit elevator nodes mapped in OSM, skywalk segments linked only by stairs become disconnected islands in strict wheelchair subgraphs.",
     "elevator_nodes_linked": 77
   },
+  "boundary_note": "Bbox-extracted footways layer has 23256 segments vs 23245 joined inside the 50 Bangkok administrative district polygons (delta=11). District aggregates exclude perimeter features outside official 50-Khet boundaries.",
   "lowest_confidence_districts": [
     {
       "district_name_en": "Phra Khanong",
       "name": "เขตพระโขนง",
-      "footway_segments": 54,
+      "footway_segments": 58,
       "road_sidewalk_unknown_ratio": 0.983,
-      "data_confidence_score": 19.72,
-      "accessibility_score": 52.34
+      "data_confidence_score": 18.63,
+      "accessibility_score": 45.79
     },
     {
       "district_name_en": "Lat Phrao",
       "name": "เขตลาดพร้าว",
-      "footway_segments": 83,
+      "footway_segments": 84,
       "road_sidewalk_unknown_ratio": 0.943,
-      "data_confidence_score": 21.12,
-      "accessibility_score": 34.0
+      "data_confidence_score": 20.6,
+      "accessibility_score": 25.59
     },
     {
       "district_name_en": "Nong Chok",
       "name": "เขตหนองจอก",
-      "footway_segments": 325,
+      "footway_segments": 333,
       "road_sidewalk_unknown_ratio": 0.991,
-      "data_confidence_score": 23.89,
-      "accessibility_score": 51.94
+      "data_confidence_score": 23.83,
+      "accessibility_score": 32.71
     },
     {
       "district_name_en": "Khlong Sam Wa",
       "name": "เขตคลองสามวา",
-      "footway_segments": 189,
+      "footway_segments": 191,
       "road_sidewalk_unknown_ratio": 0.98,
-      "data_confidence_score": 24.4,
-      "accessibility_score": 41.49
+      "data_confidence_score": 24.52,
+      "accessibility_score": 41.84
     },
     {
       "district_name_en": "Bang Na",
       "name": "เขตบางนา",
-      "footway_segments": 159,
+      "footway_segments": 176,
       "road_sidewalk_unknown_ratio": 0.973,
-      "data_confidence_score": 26.17,
-      "accessibility_score": 46.8
+      "data_confidence_score": 25.93,
+      "accessibility_score": 43.26
     },
     {
       "district_name_en": "Rat Burana",
       "name": "เขตราษฎร์บูรณะ",
-      "footway_segments": 127,
+      "footway_segments": 128,
       "road_sidewalk_unknown_ratio": 0.965,
-      "data_confidence_score": 26.25,
-      "accessibility_score": 48.48
+      "data_confidence_score": 25.98,
+      "accessibility_score": 42.89
     },
     {
       "district_name_en": "Sai Mai",
       "name": "เขตสายไหม",
-      "footway_segments": 190,
+      "footway_segments": 224,
       "road_sidewalk_unknown_ratio": 0.964,
-      "data_confidence_score": 27.57,
-      "accessibility_score": 47.65
+      "data_confidence_score": 27.89,
+      "accessibility_score": 37.41
     },
     {
       "district_name_en": "Wang Thonglang",
       "name": "เขตวังทองหลาง",
-      "footway_segments": 118,
+      "footway_segments": 121,
       "road_sidewalk_unknown_ratio": 0.956,
-      "data_confidence_score": 28.56,
-      "accessibility_score": 41.69
+      "data_confidence_score": 27.99,
+      "accessibility_score": 28.71
     },
     {
       "district_name_en": "Min Buri",
       "name": "เขตมีนบุรี",
-      "footway_segments": 209,
+      "footway_segments": 207,
       "road_sidewalk_unknown_ratio": 0.961,
-      "data_confidence_score": 30.0,
-      "accessibility_score": 51.32
+      "data_confidence_score": 29.6,
+      "accessibility_score": 39.29
     },
     {
-      "district_name_en": "Chom Thong",
-      "name": "เขตจอมทอง",
-      "footway_segments": 205,
-      "road_sidewalk_unknown_ratio": 0.959,
-      "data_confidence_score": 30.92,
-      "accessibility_score": 50.1
+      "district_name_en": "Don Mueang",
+      "name": "เขตดอนเมือง",
+      "footway_segments": 290,
+      "road_sidewalk_unknown_ratio": 0.954,
+      "data_confidence_score": 30.51,
+      "accessibility_score": 44.24
     }
-  ]
+  ],
+  "total_open_traffy_unique": 10338,
+  "mean_wheelchair_lcc_ratio": 0.0917,
+  "accessibility_confidence_pearson_r": 0.5577
 }
