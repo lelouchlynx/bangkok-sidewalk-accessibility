@@ -13,6 +13,7 @@ SQLite obstacle viewport queries (`query_obstacles_sqlite`).
 
 from __future__ import annotations
 
+from array import array
 import gzip
 import heapq
 import json
@@ -33,6 +34,9 @@ from src.network.build_graph import (
     OBS_PENALTY_AMBULATORY,
     OBS_PENALTY_BICYCLE,
     OBS_PENALTY_WHEELCHAIR,
+    TERTIARY_ROAD_CONN_WC_PENALTY,
+    TERTIARY_ROAD_CONNECTOR_HIGHWAYS,
+    UNSAFE_WC_ROAD_CONNECTOR_HIGHWAYS,
     build_pedestrian_graph,
 )
 
@@ -53,6 +57,56 @@ MODE_SPEED_KMH: Dict[str, float] = {
 }
 
 VALID_MODES = frozenset({"all", "wheelchair", "bicycle", "ambulatory"})
+
+# Empirically verified gap in bangkok_traffy_obstacles.sqlite & bangkok_multimodal_graph.sqlite:
+# resolved-only Traffy tickets carry severity 0.34-0.41, while all active open
+# Traffy/CV/OSM barriers carry severity >= 0.67.
+RESOLVED_ONLY_OBS_SEV_MAX = 0.45
+
+_INVALID_DISTRICT_NAMES = frozenset({"", "unknown", "bangkok", "none", "null"})
+
+
+def _is_traffy_after_cv_row(
+    oid: Any,
+    src: Any,
+    state: Any,
+    desc: Any,
+    photo_url: Any,
+) -> bool:
+    """Detect CV detections originating from post-resolution Traffy `after` photos."""
+    if str(src or "").strip().lower() != "cv":
+        return False
+    haystack = " ".join(str(x or "").lower() for x in (oid, state, desc, photo_url))
+    return "traffy_after" in haystack
+
+
+def _normalize_district_name(dist: Any) -> str:
+    """Normalize placeholder district strings ('unknown', 'bangkok', etc.) to ''."""
+    s = str(dist or "").strip()
+    if s.lower() in _INVALID_DISTRICT_NAMES:
+        return ""
+    return s
+
+
+def _row_to_obstacle_dict(row: Tuple[Any, ...]) -> Dict[str, Any]:
+    oid, src, cat, dist, state, ts, desc, photo_url, lat, lon, sev, is_open = row
+    is_after_cv = _is_traffy_after_cv_row(oid, src, state, desc, photo_url)
+    eff_is_open = False if is_after_cv else bool(is_open)
+    eff_state = "resolved_after_photo" if is_after_cv else str(state or "")
+    return {
+        "id": str(oid),
+        "source": str(src or "traffy"),
+        "category": str(cat or "other"),
+        "district_name_en": _normalize_district_name(dist),
+        "state": eff_state,
+        "timestamp": str(ts or ""),
+        "description": str(desc or ""),
+        "photo_url": _sanitize_https_url(photo_url),
+        "lat": float(lat),
+        "lon": float(lon),
+        "severity": round(float(sev or 0.0), 3),
+        "is_open": eff_is_open,
+    }
 
 # Curated real Bangkok transit stations & major landmarks used only as geocoder fallback
 # when `bangkok_places_index.json.gz` has not been synced yet.
@@ -209,6 +263,7 @@ def _build_turn_by_turn(edge_records: List[Dict[str, Any]], mode: str) -> Tuple[
             warnings_set.append(msg)
 
     road_conn_m = 0.0
+    tert_road_conn_m = 0.0
     unverified_m = 0.0
     obs_edges = 0
     stairs_n = 0
@@ -227,6 +282,8 @@ def _build_turn_by_turn(edge_records: List[Dict[str, Any]], mode: str) -> Tuple[
 
         if is_road_conn:
             road_conn_m += length_m
+            if hw in TERTIARY_ROAD_CONNECTOR_HIGHWAYS:
+                tert_road_conn_m += length_m
         if ev == "walkable_unverified":
             unverified_m += length_m
         if obs_sev > 0:
@@ -248,7 +305,10 @@ def _build_turn_by_turn(edge_records: List[Dict[str, Any]], mode: str) -> Tuple[
             label = obs_cats.replace("_", " ") if obs_cats else "reported obstruction"
             step_warn = f"Caution: {label} reported nearby."
         elif is_road_conn and mode == "wheelchair":
-            step_warn = "Roadway connector without confirmed separate sidewalk."
+            if hw in TERTIARY_ROAD_CONNECTOR_HIGHWAYS:
+                step_warn = "Tertiary roadway connector without confirmed separate sidewalk (2.5x wheelchair penalty)."
+            else:
+                step_warn = "Roadway connector without confirmed separate sidewalk."
 
         if steps and steps[-1]["street_name"] == display_name and steps[-1]["badge"] == badge:
             steps[-1]["distance_m"] = round(steps[-1]["distance_m"] + length_m, 1)
@@ -273,8 +333,12 @@ def _build_turn_by_turn(edge_records: List[Dict[str, Any]], mode: str) -> Tuple[
     # Refresh instruction distance phrasing cleanly without duplicating numbers
     total_m = sum(float(r.get("length_m") or 0.0) for r in edge_records)
     if mode == "wheelchair":
-        if road_conn_m > 0:
-            add_warning(f"Includes ~{round(road_conn_m)} m along roadway connectors with unconfirmed sidewalks.")
+        if tert_road_conn_m > 0:
+            add_warning(
+                f"Includes ~{round(tert_road_conn_m)} m along tertiary roadway connectors without confirmed sidewalks (2.5x penalized)."
+            )
+        if road_conn_m > tert_road_conn_m:
+            add_warning(f"Includes ~{round(road_conn_m - tert_road_conn_m)} m along other roadway connectors with unconfirmed sidewalks.")
         if total_m > 0 and (unverified_m / total_m) > 0.5:
             add_warning("Most segments lack verified width/curb tags in OpenStreetMap — proceed with caution.")
     if mode == "bicycle" and bike_ramp_stairs_n > 0:
@@ -333,6 +397,8 @@ class BangkokMultimodalRouter:
 
         # Admissible heuristic scale factors (min w / length_m per mode)
         self._h_scale: Dict[str, float] = {"wheelchair": 0.90, "bicycle": 0.85, "ambulatory": 1.00}
+        # Per-mode connected component IDs (`array('I')`, 0 = no traversable edge)
+        self._mode_comp: Dict[str, array] = {}
 
         if nx_graph is not None:
             self._load_from_networkx(nx_graph)
@@ -418,10 +484,28 @@ class BangkokMultimodalRouter:
             edge_count = 0
 
             rows = cur.execute(
-                "SELECT id, u, v, length_m, wc_ok, bike_ok, amb_ok, w_wc, w_bike, w_amb, "
+                "SELECT id, u, v, length_m, highway, wc_ok, bike_ok, amb_ok, w_wc, w_bike, w_amb, "
                 "obs_sev, is_stair, is_road_conn FROM edges"
             )
-            for (eid, u_raw, v_raw, length_m, wc_ok, bike_ok, amb_ok, w_wc, w_bike, w_amb, obs_sev, is_stair, is_road_conn) in rows:
+            blocked_unsafe_rc = 0
+            penalized_tert_rc = 0
+            zeroed_resolved_obs = 0
+            for (
+                eid,
+                u_raw,
+                v_raw,
+                length_m,
+                highway,
+                wc_ok,
+                bike_ok,
+                amb_ok,
+                w_wc,
+                w_bike,
+                w_amb,
+                obs_sev,
+                is_stair,
+                is_road_conn,
+            ) in rows:
                 u = id_to_idx.get(int(u_raw))
                 v = id_to_idx.get(int(v_raw))
                 if u is None or v is None or u == v:
@@ -429,11 +513,24 @@ class BangkokMultimodalRouter:
                 lm = float(length_m or 0.0)
                 if lm <= 0.0:
                     continue
+                hw_norm = str(highway or "").strip().lower()
+                is_rc = bool(is_road_conn)
+
                 sev = float(min(1.0, max(0.0, float(obs_sev or 0.0))))
-                if sev > 0.0:
+                if 0.0 < sev <= RESOLVED_ONLY_OBS_SEV_MAX:
+                    # Resolved-only Traffy tickets (0.34-0.41 in SQLite) incur zero active routing penalty.
+                    sev = 0.0
+                    zeroed_resolved_obs += 1
+                elif sev > 0.0:
                     has_obs = True
+
+                wc_allowed = bool(wc_ok)
+                if wc_allowed and is_rc and hw_norm in UNSAFE_WC_ROAD_CONNECTOR_HIGHWAYS:
+                    wc_allowed = False
+                    blocked_unsafe_rc += 1
+
                 flags = 0
-                if wc_ok:
+                if wc_allowed:
                     flags |= self.FLAG_WC_OK
                 if bike_ok:
                     flags |= self.FLAG_BIKE_OK
@@ -441,14 +538,17 @@ class BangkokMultimodalRouter:
                     flags |= self.FLAG_AMB_OK
                 if is_stair:
                     flags |= self.FLAG_STAIR
-                if is_road_conn:
+                if is_rc:
                     flags |= self.FLAG_ROAD_CONN
 
-                wwc = float(w_wc) if (wc_ok and w_wc is not None and float(w_wc) > 0) else lm
+                wwc = float(w_wc) if (wc_allowed and w_wc is not None and float(w_wc) > 0) else lm
+                if wc_allowed and is_rc and hw_norm in TERTIARY_ROAD_CONNECTOR_HIGHWAYS:
+                    wwc *= TERTIARY_ROAD_CONN_WC_PENALTY
+                    penalized_tert_rc += 1
                 wbike = float(w_bike) if (bike_ok and w_bike is not None and float(w_bike) > 0) else lm
                 wamb = float(w_amb) if (amb_ok and w_amb is not None and float(w_amb) > 0) else lm
 
-                if wc_ok:
+                if wc_allowed:
                     min_wc = min(min_wc, wwc / lm)
                 if bike_ok:
                     min_bike = min(min_bike, wbike / lm)
@@ -477,12 +577,17 @@ class BangkokMultimodalRouter:
                 "bicycle": max(0.0, min(1.0, min_bike)),
                 "ambulatory": max(0.0, min(1.0, min_amb)),
             }
+            self._build_mode_components()
             self.engine = "sqlite_astar"
             logger.info(
-                "Loaded compact SQLite multimodal graph: %d nodes, %d edges (obstacles=%s)",
+                "Loaded compact SQLite multimodal graph: %d nodes, %d edges "
+                "(obstacles=%s, blocked_unsafe_rc=%d, penalized_tert_rc=%d, zeroed_resolved_obs=%d)",
                 self.node_count,
                 self.edge_count,
                 self.has_obstacles,
+                blocked_unsafe_rc,
+                penalized_tert_rc,
+                zeroed_resolved_obs,
             )
         finally:
             conn.close()
@@ -574,6 +679,7 @@ class BangkokMultimodalRouter:
             "bicycle": max(0.0, min(1.0, min_bike)),
             "ambulatory": max(0.0, min(1.0, min_amb)),
         }
+        self._build_mode_components()
         self.engine = "npz_astar"
 
     def _load_from_networkx(self, G: Any) -> None:
@@ -605,16 +711,21 @@ class BangkokMultimodalRouter:
             lm = float(ed.get("length_m", 0.0) or 0.0)
             if lm <= 0.0:
                 continue
+            hw_norm = str(ed.get("highway") or ed.get("network_type") or "path").strip().lower()
+            is_road = bool(ed.get("is_road_connector", False))
             wc_ok = bool(ed.get("wheelchair_traversable", False)) and ed.get("weight_wheelchair") is not None
+            if wc_ok and is_road and hw_norm in UNSAFE_WC_ROAD_CONNECTOR_HIGHWAYS:
+                wc_ok = False
             bike_ok = bool(ed.get("bicycle_traversable", wc_ok))
             amb_ok = True
             is_stair = bool(ed.get("is_stair", ed.get("network_type") == "stairs"))
-            is_road = bool(ed.get("is_road_connector", False))
             sev = float(min(1.0, max(0.0, float(ed.get("obstacle_severity", 0.0) or 0.0))))
             if sev > 0:
                 has_obs = True
 
             wwc = float(ed.get("weight_wheelchair")) if wc_ok and ed.get("weight_wheelchair") is not None else lm
+            if wc_ok and is_road and hw_norm in TERTIARY_ROAD_CONNECTOR_HIGHWAYS:
+                wwc *= TERTIARY_ROAD_CONN_WC_PENALTY
             wbike = float(ed.get("weight_bicycle")) if bike_ok and ed.get("weight_bicycle") is not None else lm
             wamb = float(ed.get("weight_ambulatory", lm))
 
@@ -664,7 +775,48 @@ class BangkokMultimodalRouter:
             "bicycle": max(0.0, min(1.0, min_bike)),
             "ambulatory": max(0.0, min(1.0, min_amb)),
         }
+        self._build_mode_components()
         self.engine = "networkx_astar"
+
+    def _build_mode_components(self) -> None:
+        """Compute O(N+E) compact uint32 connected component IDs per routing mode."""
+        n = self.node_count
+        adj = self.adj
+        mode_flags = (
+            ("wheelchair", self.FLAG_WC_OK),
+            ("bicycle", self.FLAG_BIKE_OK),
+            ("ambulatory", self.FLAG_AMB_OK),
+        )
+        comps: Dict[str, array] = {}
+        for mode_name, req_flag in mode_flags:
+            comp = array("I", [0]) * n
+            cid = 0
+            for start in range(n):
+                if comp[start] != 0:
+                    continue
+                edges_s = adj[start]
+                if not edges_s:
+                    continue
+                has_mode = False
+                for e in edges_s:
+                    if e[7] & req_flag:
+                        has_mode = True
+                        break
+                if not has_mode:
+                    continue
+                cid += 1
+                comp[start] = cid
+                stack = [start]
+                while stack:
+                    u = stack.pop()
+                    for e in adj[u]:
+                        if e[7] & req_flag:
+                            v = e[0]
+                            if comp[v] == 0:
+                                comp[v] = cid
+                                stack.append(v)
+            comps[mode_name] = comp
+        self._mode_comp = comps
 
     def _fetch_edge_metadata(self, edge_ids: Sequence[int]) -> Dict[int, Dict[str, Any]]:
         if not edge_ids:
@@ -692,14 +844,16 @@ class BangkokMultimodalRouter:
                         coords = [(float(p[0]), float(p[1])) for p in parsed if len(p) >= 2]
                 except Exception:
                     coords = []
+            raw_sev = float(obs_sev or 0.0)
+            eff_sev = 0.0 if (0.0 < raw_sev <= RESOLVED_ONLY_OBS_SEV_MAX) else raw_sev
             result[int(eid)] = {
                 "name": str(name or ""),
                 "highway": str(hw or "path"),
                 "surface": str(surf or "unknown"),
                 "width_m": float(width_m) if width_m is not None else None,
                 "ev_class": str(ev or "walkable_unverified"),
-                "obs_sev": float(obs_sev or 0.0),
-                "obs_cats": str(obs_cats or ""),
+                "obs_sev": eff_sev,
+                "obs_cats": str(obs_cats or "") if eff_sev > 0.0 else "",
                 "is_stair": bool(is_stair),
                 "is_road_conn": bool(is_road_conn),
                 "length_m": float(lm or 0.0),
@@ -866,10 +1020,17 @@ class BangkokMultimodalRouter:
         if not valid_o or not valid_d:
             return None, float("inf"), float("inf")
 
-        # Try closest pairs first (fast path hits immediately on connected graphs)
+        # Try closest pairs first (fast path hits immediately on connected graphs),
+        # skipping disconnected node pairs in O(1) using precomputed component IDs.
+        comp = self._mode_comp.get(mode)
         for u, du in valid_o[:6]:
+            cu = comp[u] if comp is not None else 1
+            if cu == 0:
+                continue
             for v, dv in valid_d[:6]:
                 if u == v:
+                    continue
+                if comp is not None and comp[v] != cu:
                     continue
                 path = self._run_astar(u, v, mode=mode, avoid_obstacles=avoid_obstacles)
                 if path is not None:
@@ -1140,8 +1301,17 @@ def query_obstacles_sqlite(
     clauses = ["lat >= ? AND lat <= ? AND lon >= ? AND lon <= ?"]
     params: List[Any] = [float(south), float(north), float(west), float(east)]
 
+    traffy_after_sql = (
+        "(LOWER(COALESCE(source, '')) = 'cv' AND ("
+        "LOWER(COALESCE(id, '')) LIKE '%traffy_after%' OR "
+        "LOWER(COALESCE(state, '')) LIKE '%traffy_after%' OR "
+        "LOWER(COALESCE(description, '')) LIKE '%traffy_after%' OR "
+        "LOWER(COALESCE(photo_url, '')) LIKE '%traffy_after%'"
+        "))"
+    )
     if open_only:
         clauses.append("is_open = 1")
+        clauses.append(f"NOT {traffy_after_sql}")
 
     cat_norm = str(category or "").strip().lower()
     if cat_norm and cat_norm != "all":
@@ -1160,7 +1330,8 @@ def query_obstacles_sqlite(
         "SELECT id, source, category, district_name_en, state, timestamp, "
         "description, photo_url, lat, lon, severity, is_open FROM obstacles WHERE "
     )
-    order_tail = " ORDER BY is_open DESC, severity DESC LIMIT ?"
+    eff_open_expr = f"(CASE WHEN {traffy_after_sql} THEN 0 ELSE COALESCE(is_open, 0) END)"
+    order_tail = f" ORDER BY {eff_open_expr} DESC, severity DESC LIMIT ?"
     base_where = " AND ".join(clauses)
 
     conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
@@ -1196,24 +1367,61 @@ def query_obstacles_sqlite(
     finally:
         conn.close()
 
-    results: List[Dict[str, Any]] = []
+    return [_row_to_obstacle_dict(row) for row in rows]
+
+
+def _round_robin_by_district(
+    rows: Sequence[Tuple[Any, ...]],
+    target: int,
+    seen_ids: set[str],
+) -> List[Dict[str, Any]]:
+    """Sample up to `target` rows evenly across valid Bangkok districts."""
+    if target <= 0 or not rows:
+        return []
+
+    by_district: Dict[str, List[Tuple[Any, ...]]] = {}
+    fallback_rows: List[Tuple[Any, ...]] = []
     for row in rows:
-        oid, src, cat, dist, state, ts, desc, photo_url, lat, lon, sev, is_open = row
-        results.append({
-            "id": str(oid),
-            "source": str(src or "traffy"),
-            "category": str(cat or "other"),
-            "district_name_en": str(dist or ""),
-            "state": str(state or ""),
-            "timestamp": str(ts or ""),
-            "description": str(desc or ""),
-            "photo_url": _sanitize_https_url(photo_url),
-            "lat": float(lat),
-            "lon": float(lon),
-            "severity": round(float(sev or 0.0), 3),
-            "is_open": bool(is_open),
-        })
-    return results
+        oid = str(row[0])
+        if oid in seen_ids:
+            continue
+        dist_clean = _normalize_district_name(row[3])
+        if dist_clean:
+            by_district.setdefault(dist_clean, []).append(row)
+        else:
+            fallback_rows.append(row)
+
+    picked: List[Dict[str, Any]] = []
+    district_keys = sorted(by_district.keys())
+    round_idx = 0
+    while len(picked) < target and district_keys:
+        next_keys: List[str] = []
+        for d_key in district_keys:
+            bucket = by_district[d_key]
+            if round_idx < len(bucket):
+                row = bucket[round_idx]
+                oid = str(row[0])
+                if oid not in seen_ids:
+                    seen_ids.add(oid)
+                    picked.append(_row_to_obstacle_dict(row))
+                    if len(picked) >= target:
+                        break
+                if round_idx + 1 < len(bucket):
+                    next_keys.append(d_key)
+        district_keys = next_keys
+        round_idx += 1
+
+    if len(picked) < target and fallback_rows:
+        for row in fallback_rows:
+            oid = str(row[0])
+            if oid in seen_ids:
+                continue
+            seen_ids.add(oid)
+            picked.append(_row_to_obstacle_dict(row))
+            if len(picked) >= target:
+                break
+
+    return picked
 
 
 def sample_obstacles_summary(
@@ -1221,63 +1429,78 @@ def sample_obstacles_summary(
     bangkok_layers: Optional[Dict[str, Any]] = None,
     limit: int = 480,
 ) -> Dict[str, Any]:
-    """Build a compact real-data obstacle summary payload for static bundle fallback."""
+    """
+    Build a compact balanced real-data obstacle summary payload for static bundle fallback.
+
+    Enforces source quotas matching `/api/obstacles` (55% Traffy split ~78% open / ~22% resolved,
+    25% OSM, 20% CV excluding post-resolution `traffy_after` photos from open barriers) with
+    round-robin sampling across valid Bangkok districts.
+    """
     counts = count_obstacles_sqlite(sqlite_path)
     items: List[Dict[str, Any]] = []
     sqlite_has_osm = counts["osm"] > 0
 
     p = Path(sqlite_path) if sqlite_path is not None else DEFAULT_OBSTACLES_SQLITE_PATH
     if p.is_file() and counts["total"] > 0:
+        max_items = max(1, int(limit))
+        target_traffy = max(1, int(round(max_items * 0.55)))
+        target_traffy_open = max(1, int(round(target_traffy * 0.78)))
+        target_traffy_closed = max(0, target_traffy - target_traffy_open)
+        target_osm = max(1, int(round(max_items * 0.25))) if counts["osm"] > 0 else 0
+        target_cv = max(0, max_items - target_traffy - target_osm) if counts["cv"] > 0 else 0
+
+        select_base = (
+            "SELECT id, source, category, district_name_en, state, timestamp, "
+            "description, photo_url, lat, lon, severity, is_open "
+            "FROM obstacles WHERE lat >= 13.3 AND lat <= 14.2 AND lon >= 100.1 AND lon <= 101.1 "
+        )
+        traffy_after_sql = (
+            "(LOWER(COALESCE(source, '')) = 'cv' AND ("
+            "LOWER(COALESCE(id, '')) LIKE '%traffy_after%' OR "
+            "LOWER(COALESCE(state, '')) LIKE '%traffy_after%' OR "
+            "LOWER(COALESCE(description, '')) LIKE '%traffy_after%' OR "
+            "LOWER(COALESCE(photo_url, '')) LIKE '%traffy_after%'"
+            "))"
+        )
+
+        traffy_open_rows: List[Tuple[Any, ...]] = []
+        traffy_closed_rows: List[Tuple[Any, ...]] = []
+        osm_rows: List[Tuple[Any, ...]] = []
+        cv_open_rows: List[Tuple[Any, ...]] = []
+
         conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
         try:
-            raw_rows = conn.execute(
-                "SELECT id, source, category, district_name_en, state, timestamp, "
-                "description, photo_url, lat, lon, severity, is_open "
-                "FROM obstacles WHERE lat >= 13.3 AND lat <= 14.2 AND lon >= 100.1 AND lon <= 101.1 "
-                "ORDER BY is_open DESC, severity DESC LIMIT 5000"
+            traffy_open_rows = conn.execute(
+                f"{select_base} AND LOWER(source) = 'traffy' AND is_open = 1 ORDER BY severity DESC"
+            ).fetchall()
+            traffy_closed_rows = conn.execute(
+                f"{select_base} AND LOWER(source) = 'traffy' AND is_open = 0 ORDER BY severity DESC"
+            ).fetchall()
+            osm_rows = conn.execute(
+                f"{select_base} AND LOWER(source) = 'osm' ORDER BY is_open DESC, severity DESC"
+            ).fetchall()
+            cv_open_rows = conn.execute(
+                f"{select_base} AND LOWER(source) = 'cv' AND is_open = 1 AND NOT {traffy_after_sql} ORDER BY severity DESC"
             ).fetchall()
         except sqlite3.Error as exc:
             logger.warning("SQLite obstacle summary query failed on %s: %s", p, exc)
-            raw_rows = []
         finally:
             conn.close()
 
-        # Round-robin across districts so static GitHub Pages users see real barriers citywide
-        by_district: Dict[str, List[Tuple[Any, ...]]] = {}
-        for row in raw_rows:
-            dist = str(row[3] or "Bangkok")
-            by_district.setdefault(dist, []).append(row)
+        seen_ids: set[str] = set()
+        # Primary balanced per-source quotas
+        items.extend(_round_robin_by_district(traffy_open_rows, target_traffy_open, seen_ids))
+        items.extend(_round_robin_by_district(traffy_closed_rows, target_traffy_closed, seen_ids))
+        items.extend(_round_robin_by_district(osm_rows, target_osm, seen_ids))
+        items.extend(_round_robin_by_district(cv_open_rows, target_cv, seen_ids))
 
-        district_keys = sorted(by_district.keys())
-        max_items = max(1, int(limit))
-        round_idx = 0
-        while len(items) < max_items and district_keys:
-            next_keys: List[str] = []
-            for d_key in district_keys:
-                bucket = by_district[d_key]
-                if round_idx < len(bucket):
-                    row = bucket[round_idx]
-                    oid, src, cat, dist, state, ts, desc, photo_url, lat, lon, sev, is_open = row
-                    items.append({
-                        "id": str(oid),
-                        "source": str(src or "traffy"),
-                        "category": str(cat or "other"),
-                        "district_name_en": str(dist or ""),
-                        "state": str(state or ""),
-                        "timestamp": str(ts or ""),
-                        "description": str(desc or ""),
-                        "photo_url": _sanitize_https_url(photo_url),
-                        "lat": float(lat),
-                        "lon": float(lon),
-                        "severity": round(float(sev or 0.0), 3),
-                        "is_open": bool(is_open),
-                    })
-                    if len(items) >= max_items:
-                        break
-                    if round_idx + 1 < len(bucket):
-                        next_keys.append(d_key)
-            district_keys = next_keys
-            round_idx += 1
+        # Backfill cleanly if any bucket had fewer real records than its quota
+        if len(items) < max_items:
+            for pool in (traffy_open_rows, osm_rows, cv_open_rows, traffy_closed_rows):
+                if len(items) >= max_items:
+                    break
+                items.extend(_round_robin_by_district(pool, max_items - len(items), seen_ids))
+        items = items[:max_items]
 
     # Only fall back to OSM GeoJSON stairs when SQLite does not already supply OSM barriers
     osm_count = 0
