@@ -1,7 +1,9 @@
 {
   "total_rows": 180,
+  "n_unclear": 0,
   "footway_wheelchair_verification": {
     "n_labeled": 120,
+    "n_unclear": 0,
     "tp": 0,
     "fp": 30,
     "fn": 3,
@@ -12,52 +14,155 @@
     "accuracy": 0.725
   },
   "road_sidewalk_inference": {
-    "n_labeled": 60,
+    "n_labeled": 48,
+    "n_unclear": 0,
     "tp": 1,
     "fp": 38,
-    "fn": 2,
-    "tn": 19,
+    "fn": 1,
+    "tn": 8,
     "precision": 0.0256,
-    "recall": 0.3333,
-    "f1": 0.0476,
-    "accuracy": 0.3333
+    "recall": 0.5,
+    "f1": 0.0488,
+    "accuracy": 0.1875,
+    "n_predicted_unknown": 12
   },
   "by_confidence_stratum": {
     "high": {
-      "n_labeled": 23,
+      "n_labeled": 20,
+      "n_unclear": 0,
       "tp": 0,
       "fp": 17,
       "fn": 0,
-      "tn": 6,
+      "tn": 3,
       "precision": 0.0,
       "recall": 0.0,
       "f1": 0.0,
-      "accuracy": 0.2609
+      "accuracy": 0.15,
+      "n_predicted_unknown": 3
     },
     "low": {
-      "n_labeled": 21,
+      "n_labeled": 15,
+      "n_unclear": 0,
       "tp": 0,
       "fp": 12,
-      "fn": 1,
-      "tn": 8,
+      "fn": 0,
+      "tn": 3,
       "precision": 0.0,
       "recall": 0.0,
       "f1": 0.0,
-      "accuracy": 0.381
+      "accuracy": 0.2,
+      "n_predicted_unknown": 6
     },
     "medium": {
-      "n_labeled": 16,
+      "n_labeled": 13,
+      "n_unclear": 0,
       "tp": 1,
       "fp": 9,
       "fn": 1,
-      "tn": 5,
+      "tn": 2,
       "precision": 0.1,
       "recall": 0.5,
       "f1": 0.1667,
-      "accuracy": 0.375
+      "accuracy": 0.2308,
+      "n_predicted_unknown": 3
+    }
+  },
+  "footway_by_confidence_stratum": {
+    "high": {
+      "n_labeled": 40,
+      "n_unclear": 0,
+      "tp": 0,
+      "fp": 10,
+      "fn": 3,
+      "tn": 27,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.675
+    },
+    "low": {
+      "n_labeled": 40,
+      "n_unclear": 0,
+      "tp": 0,
+      "fp": 10,
+      "fn": 0,
+      "tn": 30,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.75
+    },
+    "medium": {
+      "n_labeled": 40,
+      "n_unclear": 0,
+      "tp": 0,
+      "fp": 10,
+      "fn": 0,
+      "tn": 30,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.75
+    }
+  },
+  "street_level_only": {
+    "n_rows": 128,
+    "footway_wheelchair_verification": {
+      "n_labeled": 75,
+      "n_unclear": 0,
+      "tp": 0,
+      "fp": 21,
+      "fn": 3,
+      "tn": 51,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.68
+    },
+    "road_sidewalk_inference": {
+      "n_labeled": 42,
+      "n_unclear": 0,
+      "tp": 1,
+      "fp": 36,
+      "fn": 1,
+      "tn": 4,
+      "precision": 0.027,
+      "recall": 0.5,
+      "f1": 0.0513,
+      "accuracy": 0.119,
+      "n_predicted_unknown": 11
+    }
+  },
+  "aerial_only": {
+    "n_rows": 52,
+    "footway_wheelchair_verification": {
+      "n_labeled": 45,
+      "n_unclear": 0,
+      "tp": 0,
+      "fp": 9,
+      "fn": 0,
+      "tn": 36,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.8
+    },
+    "road_sidewalk_inference": {
+      "n_labeled": 6,
+      "n_unclear": 0,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "tn": 4,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.6667,
+      "n_predicted_unknown": 1
     }
   },
   "status": "evaluated",
+  "interpretation_note": "Footway verified_wheelchair has 0 TP / 30 FP (precision=0.0, recall=0.0); raw accuracy is driven by true-negative majority and must not be cited as positive-class validity. 52/180 rows are aerial-only (Esri z19 without street-level imagery), versus 128/180 street-level rows; aerial-only labels cannot reliably observe curb ramps, widths, or overhead-occluded sidewalks. 12 road_sidewalk_inference rows with predicted_sidewalk_exists='unknown' (or blank) were excluded from binary negative predictions rather than scored as 'no'. Labels from automated VLM pseudo-audits are weak proxy labels and require human street-level or field confirmation before publication claims.",
   "n_total": 180,
   "n_labeled": 180,
   "total_labeled": 180,
