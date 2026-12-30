@@ -952,6 +952,7 @@
   const pillVerified = document.getElementById("pillVerified");
   const pillStairsNarrow = document.getElementById("pillStairsNarrow");
   const pillBikeQuick = document.getElementById("pillBikeQuick");
+  const pillWalkingQuick = document.getElementById("pillWalkingQuick");
   const pillReportedBarriers = document.getElementById("pillReportedBarriers");
   const toggleObstaclesPanel = document.getElementById("toggleObstaclesPanel");
   const toggleBikeShared = document.getElementById("toggleBikeShared");
@@ -1002,6 +1003,22 @@
     setBikeOverlayEnabled(!pillBikeQuick.classList.contains("active"));
   });
 
+  const toggleWalkable = document.getElementById("toggleWalkable");
+  function setWalkingOverlayEnabled(on) {
+    if (!toggleWalkable) return;
+    toggleWalkable.checked = on;
+    pillWalkingQuick?.classList.toggle("active", on);
+    pillWalkingQuick?.setAttribute("aria-pressed", String(on));
+    if (on) ensureWalkableLayerLoaded();
+    else {
+      map.removeLayer(walkableLayerGroup);
+      updateLegendVisibility();
+    }
+  }
+  pillWalkingQuick?.addEventListener("click", () => {
+    setWalkingOverlayEnabled(!toggleWalkable?.checked);
+  });
+
   document.getElementById("toggleDistricts")?.addEventListener("change", (e) => {
     if (e.target.checked) map.addLayer(districtLayerGroup);
     else map.removeLayer(districtLayerGroup);
@@ -1014,8 +1031,11 @@
   toggleBikeShared?.addEventListener("change", (e) => {
     setBikeOverlayEnabled(Boolean(e.target.checked));
   });
-  document.getElementById("toggleWalkable")?.addEventListener("change", (e) => {
-    if (e.target.checked) ensureWalkableLayerLoaded();
+  toggleWalkable?.addEventListener("change", (e) => {
+    const on = Boolean(e.target.checked);
+    pillWalkingQuick?.classList.toggle("active", on);
+    pillWalkingQuick?.setAttribute("aria-pressed", String(on));
+    if (on) ensureWalkableLayerLoaded();
     else {
       map.removeLayer(walkableLayerGroup);
       updateLegendVisibility();
@@ -2536,6 +2556,47 @@
         if (healthTimer) clearTimeout(healthTimer);
       });
   }
+
+  const appViewSections = Array.from(document.querySelectorAll("[data-app-view]"));
+  const appViewLinks = Array.from(document.querySelectorAll("[data-view-link]"));
+  const viewByHash = {
+    "#explorer": "explore",
+    "#top": "explore",
+    "#corridors": "compare",
+    "#trust-guide": "data"
+  };
+
+  function selectApplicationView(view, options = {}) {
+    const activeView = ["explore", "compare", "data"].includes(view) ? view : "explore";
+    appViewSections.forEach((section) => {
+      section.hidden = section.dataset.appView !== activeView;
+    });
+    appViewLinks.forEach((link) => {
+      if (link.dataset.viewLink === activeView) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    if (activeView === "explore") {
+      requestAnimationFrame(() => map.invalidateSize());
+    }
+    if (options.scroll !== false) window.scrollTo({ top: 0, behavior: prefersReducedMotion ? "auto" : "smooth" });
+  }
+
+  appViewLinks.forEach((link) => {
+    link.addEventListener("click", () => selectApplicationView(link.dataset.viewLink));
+  });
+  window.addEventListener("hashchange", () => {
+    selectApplicationView(viewByHash[window.location.hash] || "explore");
+  });
+  selectApplicationView(viewByHash[window.location.hash] || "explore", { scroll: false });
+
+  const btnOpenRoutePlanner = document.getElementById("btnOpenRoutePlanner");
+  btnOpenRoutePlanner?.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (window.location.hash !== "#explorer") window.location.hash = "explorer";
+    selectApplicationView("explore");
+    document.getElementById("tabPlan")?.click();
+    setTimeout(() => scrollToElement(document.getElementById("inspectorCard"), "start"), 80);
+  });
 
   let resizeTimer = null;
   window.addEventListener("resize", () => {
