@@ -23,6 +23,66 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 
+def _compute_lcc_length_m(
+    geoms: np.ndarray,
+    grid_m: float = 2.5,
+) -> tuple[float, float]:
+    """
+    Compute (largest_connected_component_length_m, total_length_m) using fast
+    union-find on endpoints snapped to a `grid_m` grid in projected CRS (EPSG:32647).
+    """
+    parent: Dict[tuple[int, int], tuple[int, int]] = {}
+    comp_len: Dict[tuple[int, int], float] = {}
+
+    def _find(x: tuple[int, int]) -> tuple[int, int]:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def _union(a: tuple[int, int], b: tuple[int, int], length: float) -> None:
+        if a not in parent:
+            parent[a] = a
+            comp_len[a] = 0.0
+        if b not in parent:
+            parent[b] = b
+            comp_len[b] = 0.0
+        ra, rb = _find(a), _find(b)
+        if ra == rb:
+            comp_len[ra] += length
+        else:
+            if comp_len[ra] < comp_len[rb]:
+                ra, rb = rb, ra
+            parent[rb] = ra
+            comp_len[ra] += comp_len[rb] + length
+
+    total_len = 0.0
+    for geom in geoms:
+        if geom is None or geom.is_empty:
+            continue
+        gtype = geom.geom_type
+        if gtype == "LineString":
+            lines = (geom,)
+        elif gtype == "MultiLineString":
+            lines = tuple(geom.geoms)
+        else:
+            continue
+        for ln in lines:
+            coords = ln.coords
+            if len(coords) < 2:
+                continue
+            seg_len = float(ln.length)
+            if seg_len <= 0.0:
+                continue
+            a = (int(round(coords[0][0] / grid_m)), int(round(coords[0][1] / grid_m)))
+            b = (int(round(coords[-1][0] / grid_m)), int(round(coords[-1][1] / grid_m)))
+            _union(a, b, seg_len)
+            total_len += seg_len
+
+    max_comp = max(comp_len.values()) if comp_len else 0.0
+    return max_comp, total_len
+
+
 def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFrame:
     """
     Spatially join all Bangkok infrastructure layers to the 50 Bangkok districts
@@ -42,6 +102,57 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
     br = assign_districts_to_features(layers.get("barriers", gpd.GeoDataFrame()), gdf_districts)
     rd = assign_districts_to_features(layers.get("roads", gpd.GeoDataFrame()), gdf_districts)
 
+    # Optional point-in-polygon deduplicated Traffy complaint counts per district
+    # (avoids 25m segment-buffer double-counting across adjacent footways)
+    traffy_obs_layer = layers.get("traffy_obstacles", gpd.GeoDataFrame())
+    traffy_open_unique_by_dist: Dict[str, int] = {}
+    traffy_total_unique_by_dist: Dict[str, int] = {}
+    has_traffy_obs_layer = traffy_obs_layer is not None and not traffy_obs_layer.empty
+    if has_traffy_obs_layer:
+        tr_pts = traffy_obs_layer.copy()
+        if "source" in tr_pts.columns:
+            src_lower = tr_pts["source"].fillna("").astype(str).str.strip().str.lower()
+            if src_lower.str.startswith("traffy").any():
+                tr_pts = tr_pts[src_lower.str.startswith("traffy")].copy()
+        if not tr_pts.empty:
+            target_crs = gdf_districts.crs or "EPSG:4326"
+            if tr_pts.crs is None:
+                tr_pts = tr_pts.set_crs("EPSG:4326")
+            if str(tr_pts.crs) != str(target_crs):
+                tr_pts = tr_pts.to_crs(target_crs)
+            join_cols = ["geometry"]
+            if "id" in tr_pts.columns:
+                join_cols.append("id")
+            if "is_open" in tr_pts.columns:
+                tr_pts["_is_open_int"] = pd.to_numeric(tr_pts["is_open"], errors="coerce").fillna(1).astype(int)
+            else:
+                tr_pts["_is_open_int"] = 1
+            join_cols.append("_is_open_int")
+            tr_joined = gpd.sjoin(
+                tr_pts[join_cols],
+                gdf_districts[["district_name_en", "geometry"]],
+                how="inner",
+                predicate="within",
+            )
+            if not tr_joined.empty:
+                if "id" in tr_joined.columns:
+                    traffy_total_unique_by_dist = tr_joined.groupby("district_name_en")["id"].nunique().to_dict()
+                    traffy_open_unique_by_dist = (
+                        tr_joined[tr_joined["_is_open_int"] == 1]
+                        .groupby("district_name_en")["id"]
+                        .nunique()
+                        .to_dict()
+                    )
+                else:
+                    traffy_total_unique_by_dist = tr_joined.groupby("district_name_en").size().to_dict()
+                    traffy_open_unique_by_dist = (
+                        tr_joined[tr_joined["_is_open_int"] == 1]
+                        .groupby("district_name_en")
+                        .size()
+                        .to_dict()
+                    )
+
+    fw_utm = gpd.GeoDataFrame()
     if not fw.empty:
         fw_utm = fw.to_crs(BANGKOK_UTM_CRS)
         fw["length_km"] = fw_utm.geometry.length / 1000.0
@@ -92,6 +203,26 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
         width_measured = int((fw_ped["width_status"] == "measured").sum()) if not fw_ped.empty and "width_status" in fw_ped.columns else 0
         width_compliant = int((fw_ped["width_num"] >= MIN_UNOBSTRUCTED_WIDTH_M).sum()) if not fw_ped.empty and "width_num" in fw_ped.columns else 0
         width_unknown = len(fw_ped) - width_measured
+
+        # Connected-component continuity (2.5m endpoint snapping in EPSG:32647), 0% cycleway contamination
+        if not fw_ped.empty and not fw_utm.empty:
+            ped_geoms_utm = fw_utm.loc[fw_ped.index, "geometry"].values
+            ped_max_len, ped_total_len = _compute_lcc_length_m(ped_geoms_utm, grid_m=2.5)
+            if "accessibility_evidence_class" in fw_ped.columns:
+                wc_trav_mask = (
+                    (~fw_ped["accessibility_evidence_class"].isin(["inaccessible", "barrier_stairs", "bicycle_shared_evidence"]))
+                    & (fw_ped["target_type"] != "stairs")
+                    & (fw_ped["target_type"] != "cycleway")
+                )
+            else:
+                wc_trav_mask = (fw_ped["target_type"] != "stairs") & (fw_ped["target_type"] != "cycleway")
+            wc_idx = fw_ped.index[wc_trav_mask]
+            wc_max_len, _ = _compute_lcc_length_m(fw_utm.loc[wc_idx, "geometry"].values, grid_m=2.5) if len(wc_idx) > 0 else (0.0, 0.0)
+            ped_lcc_ratio = float(np.clip(ped_max_len / ped_total_len, 0.0, 1.0)) if ped_total_len > 0.0 else 0.0
+            wc_lcc_ratio = float(np.clip(wc_max_len / ped_total_len, 0.0, 1.0)) if ped_total_len > 0.0 else 0.0
+        else:
+            ped_lcc_ratio = 0.0
+            wc_lcc_ratio = 0.0
 
         # Crossings
         crossing_cnt = len(cr_d)
@@ -154,6 +285,12 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
             traffy_open_cnt = int(pd.to_numeric(fw_d["traffy_open_count"], errors="coerce").fillna(0).sum())
         else:
             traffy_open_cnt = 0
+        if has_traffy_obs_layer:
+            traffy_open_unique_cnt = int(traffy_open_unique_by_dist.get(d_en, 0))
+            traffy_total_unique_cnt = int(traffy_total_unique_by_dist.get(d_en, 0))
+        else:
+            traffy_open_unique_cnt = traffy_open_cnt
+            traffy_total_unique_cnt = traffy_obs_cnt
 
         if not fw_d.empty:
             if "cv_verified" in fw_d.columns:
@@ -242,6 +379,10 @@ def aggregate_by_district(layers: Dict[str, gpd.GeoDataFrame]) -> gpd.GeoDataFra
             "arterial_sidewalk_unknown": art_sw_unk,
             "traffy_obstacle_count": traffy_obs_cnt,
             "traffy_open_count": traffy_open_cnt,
+            "traffy_obstacle_unique_count": traffy_total_unique_cnt,
+            "traffy_open_unique_count": traffy_open_unique_cnt,
+            "pedestrian_lcc_ratio": round(ped_lcc_ratio, 4),
+            "wheelchair_lcc_ratio": round(wc_lcc_ratio, 4),
             "cv_verified_segments": cv_verified_cnt,
             "cv_width_measured_segments": cv_width_cnt,
             "cv_curb_ramp_detections": cv_ramp_cnt,
