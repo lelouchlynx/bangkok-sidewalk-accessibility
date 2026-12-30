@@ -82,16 +82,38 @@ def compute_district_accessibility_scores(gdf_districts_agg: gpd.GeoDataFrame) -
         else df["road_sidewalk_unknown_ratio"]
     )
 
-    # 1. Coverage Subscore (15%): Physical footway-to-road ratio + unbiased arterial sidewalk coverage
-    s_art_sw = (art_sw_yes_ratio * 100.0).clip(0.0, 100.0)
-    s_fw_road = _robust_min_max_scale(df["footway_to_road_length_ratio"], q_high=0.90)
-    df["subscore_coverage"] = (0.35 * s_art_sw + 0.65 * s_fw_road).round(2)
+    # 1. Coverage Subscore (15%): Bayesian-shrunk known arterial sidewalk ratio
+    #    (avoids treating unknown tags as 0) + log-damped footway-to-road ratio
+    if "arterial_sidewalk_yes" in df.columns and "arterial_sidewalk_no" in df.columns:
+        sw_yes = pd.to_numeric(df["arterial_sidewalk_yes"], errors="coerce").fillna(0.0).clip(lower=0.0)
+        sw_no = pd.to_numeric(df["arterial_sidewalk_no"], errors="coerce").fillna(0.0).clip(lower=0.0)
+        s_art_sw = (((sw_yes + 5.0 * 0.5) / (sw_yes + sw_no + 5.0)).clip(0.0, 1.0) * 100.0)
+    elif "road_sidewalk_yes" in df.columns and "road_sidewalk_no" in df.columns:
+        sw_yes = pd.to_numeric(df["road_sidewalk_yes"], errors="coerce").fillna(0.0).clip(lower=0.0)
+        sw_no = pd.to_numeric(df["road_sidewalk_no"], errors="coerce").fillna(0.0).clip(lower=0.0)
+        s_art_sw = (((sw_yes + 5.0 * 0.5) / (sw_yes + sw_no + 5.0)).clip(0.0, 1.0) * 100.0)
+    else:
+        s_art_sw = (art_sw_yes_ratio * 100.0).clip(0.0, 100.0)
 
-    # 2. Continuity Subscore (25%): Non-cycle walkable share vs step/overpass interruption rate
+    fw_road_ratio = pd.to_numeric(df["footway_to_road_length_ratio"], errors="coerce").fillna(0.0).clip(lower=0.0, upper=1.0)
+    s_fw_road = (np.log1p(fw_road_ratio * 10.0) / np.log1p(10.0) * 100.0).clip(0.0, 100.0)
+    df["subscore_coverage"] = (0.80 * s_art_sw + 0.20 * s_fw_road).round(2)
+
+    # 2. Continuity Subscore (25%): Wheelchair connected-component ratio (when available)
+    #    blended with non-cycle walkable share and step-free rate
     walkable_share = (ped_fw_km / (ped_fw_km + df["stair_length_km"] + 1e-6)).clip(0.0, 1.0)
     has_network = (ped_fw_km > 0.05).astype(float)
     step_free_rate = (1.0 - (df["stairs_per_footway_km"] / 2.5).clip(0.0, 1.0)) * 100.0
-    df["subscore_continuity"] = (has_network * (0.70 * walkable_share * 100.0 + 0.30 * step_free_rate)).round(2)
+    fallback_cont = 0.70 * walkable_share * 100.0 + 0.30 * step_free_rate
+    if "wheelchair_lcc_ratio" in df.columns:
+        wc_lcc = pd.to_numeric(df["wheelchair_lcc_ratio"], errors="coerce")
+        has_lcc = wc_lcc.notna() & np.isfinite(wc_lcc.fillna(0.0))
+        wc_lcc_pct = wc_lcc.fillna(0.0).clip(0.0, 1.0) * 100.0
+        lcc_cont = 0.50 * wc_lcc_pct + 0.35 * walkable_share * 100.0 + 0.15 * step_free_rate
+        raw_cont = np.where(has_lcc, lcc_cont, fallback_cont)
+    else:
+        raw_cont = fallback_cont
+    df["subscore_continuity"] = (has_network * raw_cont).round(2)
 
     # 3. Crossing Safety & Curb Subscore (20%): Per-crossing protection, curb-ramp, and tactile quality ratios
     s_cr_protected = ((0.60 * df["signalized_crossing_ratio"] + 0.40 * df["marked_crossing_ratio"]) * 100.0).clip(0.0, 100.0)
@@ -110,13 +132,23 @@ def compute_district_accessibility_scores(gdf_districts_agg: gpd.GeoDataFrame) -
         has_crossings * (0.50 * s_cr_protected + 0.35 * (curb_cr_ratio * 100.0) + 0.15 * (tact_cr_ratio * 100.0))
     ).round(2)
 
-    # 4. Barrier-Free Subscore (20%): Per-km penalty for unramped stairs, <1.50m narrow segments & obstacles
+    # 4. Barrier-Free Subscore (20%): Per-km penalty for unramped stairs, <1.50m narrow segments,
+    #    OSM physical obstacles, and active open Traffy Fondue complaints (using unique ticket counts
+    #    when available to avoid 25m segment-buffer double-counting).
     narrow_cnt = df["narrow_barrier_segments"] if "narrow_barrier_segments" in df.columns else pd.Series(0.0, index=df.index)
+    if "traffy_open_unique_count" in df.columns:
+        traffy_open_series = pd.to_numeric(df["traffy_open_unique_count"], errors="coerce").fillna(0.0).clip(lower=0.0)
+    elif "traffy_open_count" in df.columns:
+        traffy_open_series = pd.to_numeric(df["traffy_open_count"], errors="coerce").fillna(0.0).clip(lower=0.0)
+    else:
+        traffy_open_series = pd.Series(0.0, index=df.index)
     ped_denom = ped_fw_km.replace(0, np.nan)
     unramped_per_km = (df["unramped_barrier_stairs"] / ped_denom).fillna(0.0)
     narrow_per_km = (narrow_cnt / ped_denom).fillna(0.0)
     obstacles_per_km = (df["physical_obstacle_nodes"] / ped_denom).fillna(0.0)
-    barrier_penalty = (unramped_per_km * 10.0 + narrow_per_km * 8.0 + obstacles_per_km * 4.0).clip(0.0, 100.0)
+    open_traffy_per_km = (traffy_open_series / ped_denom).fillna(0.0)
+    traffy_penalty = np.minimum(35.0, open_traffy_per_km * 3.5)
+    barrier_penalty = (unramped_per_km * 10.0 + narrow_per_km * 8.0 + obstacles_per_km * 4.0 + traffy_penalty).clip(0.0, 100.0)
     df["subscore_barrier_free"] = np.where(
         ped_fw_km > 0.0,
         (100.0 - barrier_penalty).clip(10.0, 100.0),
