@@ -29,6 +29,10 @@ logger = logging.getLogger(__name__)
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 _TOKEN_RE = re.compile(r"__[A-Z0-9_]+__")
+_DATA_LICENSE_HEADER = (
+    "// Data: © OpenStreetMap contributors (ODbL 1.0) | BMA Traffy Fondue | "
+    "Mapillary/KartaView/Panoramax (CC-BY-SA-4.0)\n"
+)
 
 
 def _safe_inline_json_str(raw_json: str) -> str:
@@ -90,9 +94,8 @@ def build_interactive_dashboard_app(
     # 2. Extract Verified Wheelchair, Narrow/Inaccessible Barriers, Bicycle/Shared, and Unverified Footpath overlays
     fw = bangkok_layers.get("footways", gpd.GeoDataFrame())
     if not fw.empty and "accessibility_evidence_class" in fw.columns:
-        vc_fw = fw[fw["accessibility_evidence_class"] == "verified_wheelchair"][
-            ["feature_id", "target_type", "name", "surface", "width_m", "wheelchair", "geometry"]
-        ].copy()
+        vc_cols = [c for c in ["feature_id", "target_type", "name", "surface", "width_m", "wheelchair", "wheelchair_evidence_source", "traffy_open_count", "geometry"] if c in fw.columns]
+        vc_fw = fw[fw["accessibility_evidence_class"] == "verified_wheelchair"][vc_cols].copy()
         inacc_cols = [c for c in ["feature_id", "target_type", "name", "surface", "width_m", "wheelchair", "geometry"] if c in fw.columns]
         inacc_fw = fw[fw["accessibility_evidence_class"] == "inaccessible"][inacc_cols].copy()
         bk_fw = fw[fw["accessibility_evidence_class"] == "bicycle_shared_evidence"][
@@ -146,7 +149,7 @@ def build_interactive_dashboard_app(
     data_dir.mkdir(parents=True, exist_ok=True)
     obstacles_js_path = data_dir / "obstacles_summary.js"
     obstacles_js_path.write_text(
-        f"window.__OBSTACLES_SUMMARY = {json.dumps(obs_summary, ensure_ascii=False, allow_nan=False)};\n",
+        f"{_DATA_LICENSE_HEADER}window.__OBSTACLES_SUMMARY = {json.dumps(obs_summary, ensure_ascii=False, allow_nan=False)};\n",
         encoding="utf-8",
     )
     logger.info("Exported compact obstacles summary bundle: %s", obstacles_js_path)
@@ -177,7 +180,10 @@ def build_interactive_dashboard_app(
     html = _TOKEN_RE.sub(lambda m: replacements.get(m.group(0), m.group(0)), template_html)
 
     walkable_js_path = data_dir / "walkable_footways.js"
-    walkable_js_path.write_text(f"window.__WALKABLE_FW_DATA = {wk_geojson_str};\n", encoding="utf-8")
+    walkable_js_path.write_text(
+        f"{_DATA_LICENSE_HEADER}window.__WALKABLE_FW_DATA = {wk_geojson_str};\n",
+        encoding="utf-8",
+    )
     logger.info("Exported lazy walkable vector bundle: %s", walkable_js_path)
 
     output_html_path.write_text(html, encoding="utf-8")
