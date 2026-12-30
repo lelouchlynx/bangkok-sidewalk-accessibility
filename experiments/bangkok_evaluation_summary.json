@@ -2,41 +2,41 @@
   "districts_evaluated": 50,
   "total_bangkok_area_km2": 1567.39,
   "total_footway_segments": 23256,
-  "total_footway_length_km": 3105.08,
+  "total_footway_length_km": 3056.8,
   "total_crossings": 17673,
   "total_stair_segments": 2656,
   "total_barrier_curb_nodes": 9606,
   "total_elevator_nodes": 77,
   "total_road_segments": 218136,
   "total_road_length_km": 28423.08,
-  "verified_wheelchair_km": 77.88,
+  "verified_wheelchair_km": 44.1,
   "verified_wheelchair_by_source_km": {
-    "cv_detection": 18.53,
+    "cv_detection": 0.18,
     "ground_truth_audit": 0.15,
-    "node_curb_propagation": 24.26,
-    "osm_explicit": 11.32,
-    "regulatory_width_and_surface": 23.62
+    "node_curb_propagation": 6.21,
+    "osm_explicit": 1.24,
+    "osm_inferred_pedestrian_street": 12.74,
+    "regulatory_width_and_surface": 23.57
   },
-  "sub_1_50m_barriers_detected": 543,
-  "local_cv_long_unsplit_ways_excluded": 245,
-  "bicycle_shared_evidence_km": 534.26,
-  "cycleway_length_km": 245.75,
-  "mean_wheelchair_accessibility_score": 56.27,
-  "mean_accessibility_score": 56.27,
-  "median_accessibility_score": 54.8,
-  "std_accessibility_score": 8.8,
-  "mean_bicycle_mobility_score": 31.07,
-  "median_bicycle_mobility_score": 26.14,
-  "mean_data_confidence_score": 49.49,
-  "accessibility_confidence_pearson_r": 0.8195,
+  "sub_1_50m_barriers_detected": 730,
+  "bicycle_shared_evidence_km": 495.71,
+  "cycleway_length_km": 213.09,
+  "mean_wheelchair_accessibility_score": 46.75,
+  "mean_accessibility_score": 46.75,
+  "median_accessibility_score": 45.94,
+  "std_accessibility_score": 8.12,
+  "mean_bicycle_mobility_score": 31.38,
+  "median_bicycle_mobility_score": 26.95,
+  "mean_data_confidence_score": 48.88,
+  "accessibility_confidence_pearson_r": 0.5577,
   "quadrant_counts": {
-    "Verified Accessible Leader": 20,
-    "Data-Sparse / Needs Survey": 20,
-    "Promising Under-Tagged": 5,
-    "Mapped Priority Deficit": 5
+    "Verified Accessible Leader": 15,
+    "Data-Sparse / Needs Survey": 15,
+    "Promising Under-Tagged": 10,
+    "Mapped Priority Deficit": 10
   },
-  "footway_distribution_gini": 0.3185,
-  "accessibility_score_gini": 0.087,
+  "footway_distribution_gini": 0.3169,
+  "accessibility_score_gini": 0.0958,
   "spatial_inference_lift": {
     "total_road_segments": 218136,
     "explicit_osm_yes": 0,
@@ -60,55 +60,55 @@
   },
   "top_5_districts": [
     {
-      "district_name_en": "Samphanthawong",
-      "accessibility_score": 74.88,
-      "accessibility_grade": "B (Moderate-High)"
-    },
-    {
       "district_name_en": "Phra Nakhon",
-      "accessibility_score": 73.19,
+      "accessibility_score": 63.35,
       "accessibility_grade": "B (Moderate-High)"
     },
     {
-      "district_name_en": "Bang Rak",
-      "accessibility_score": 71.65,
+      "district_name_en": "Samphanthawong",
+      "accessibility_score": 62.67,
       "accessibility_grade": "B (Moderate-High)"
     },
     {
-      "district_name_en": "Pathum Wan",
-      "accessibility_score": 70.09,
-      "accessibility_grade": "B (Moderate-High)"
+      "district_name_en": "Bang Sue",
+      "accessibility_score": 59.44,
+      "accessibility_grade": "C (Moderate)"
     },
     {
-      "district_name_en": "Dusit",
-      "accessibility_score": 69.89,
-      "accessibility_grade": "B (Moderate-High)"
+      "district_name_en": "Thawi Watthana",
+      "accessibility_score": 59.18,
+      "accessibility_grade": "C (Moderate)"
+    },
+    {
+      "district_name_en": "Lat Krabang",
+      "accessibility_score": 59.08,
+      "accessibility_grade": "C (Moderate)"
     }
   ],
   "bottom_5_districts": [
     {
-      "district_name_en": "Bang Na",
-      "accessibility_score": 46.8,
-      "accessibility_grade": "C (Moderate)"
-    },
-    {
-      "district_name_en": "Don Mueang",
-      "accessibility_score": 42.2,
-      "accessibility_grade": "D (Low / Fragmented)"
+      "district_name_en": "Lat Phrao",
+      "accessibility_score": 25.59,
+      "accessibility_grade": "E (Critical Infrastructure Gap)"
     },
     {
       "district_name_en": "Wang Thonglang",
-      "accessibility_score": 41.69,
+      "accessibility_score": 28.71,
+      "accessibility_grade": "E (Critical Infrastructure Gap)"
+    },
+    {
+      "district_name_en": "Nong Chok",
+      "accessibility_score": 32.71,
       "accessibility_grade": "D (Low / Fragmented)"
     },
     {
-      "district_name_en": "Khlong Sam Wa",
-      "accessibility_score": 41.49,
+      "district_name_en": "Bang Kapi",
+      "accessibility_score": 35.12,
       "accessibility_grade": "D (Low / Fragmented)"
     },
     {
-      "district_name_en": "Lat Phrao",
-      "accessibility_score": 34.0,
+      "district_name_en": "Vadhana",
+      "accessibility_score": 36.74,
       "accessibility_grade": "D (Low / Fragmented)"
     }
   ],
@@ -125,7 +125,7 @@
     },
     {
       "district_name_en": "Suan Luang",
-      "bicycle_mobility_score": 73.07,
+      "bicycle_mobility_score": 72.93,
       "bicycle_mobility_grade": "B (Moderate-High)"
     },
     {
@@ -135,7 +135,7 @@
     },
     {
       "district_name_en": "Bang Khae",
-      "bicycle_mobility_score": 66.61,
+      "bicycle_mobility_score": 66.49,
       "bicycle_mobility_grade": "B (Moderate-High)"
     }
   ],
@@ -250,5 +250,208 @@
     },
     "note": "ML-imputed attributes stay strictly in separate ml_* columns and NEVER overwrite osm_explicit or measured values."
   },
-  "mapillary_3d_features_count": 89856
+  "mapillary_3d_features_count": 89856,
+  "cv_blocked_by_active_obstacle_count": 2,
+  "cv_obstacle_blocked_count": 2315,
+  "mean_pedestrian_lcc_ratio": 0.1117,
+  "mean_wheelchair_lcc_ratio": 0.0917,
+  "total_open_traffy_unique": 10338,
+  "boundary_note": "Geofabrik bbox layer contains 23256 footway segments vs 23245 summed across the 50 official Bangkok administrative district polygons (delta=11 perimeter/non-Bangkok bbox segments); district-level road_segments total 211098 vs 218136 bbox ways. District-level scores and KPIs reflect strictly polygon-joined Bangkok features.",
+  "validation_accuracy_summary": {
+    "total_rows": 180,
+    "n_unclear": 0,
+    "footway_wheelchair_verification": {
+      "n_labeled": 120,
+      "n_unclear": 0,
+      "tp": 0,
+      "fp": 30,
+      "fn": 3,
+      "tn": 87,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "accuracy": 0.725
+    },
+    "road_sidewalk_inference": {
+      "n_labeled": 48,
+      "n_unclear": 0,
+      "tp": 1,
+      "fp": 38,
+      "fn": 1,
+      "tn": 8,
+      "precision": 0.0256,
+      "recall": 0.5,
+      "f1": 0.0488,
+      "accuracy": 0.1875,
+      "n_predicted_unknown": 12
+    },
+    "by_confidence_stratum": {
+      "high": {
+        "n_labeled": 20,
+        "n_unclear": 0,
+        "tp": 0,
+        "fp": 17,
+        "fn": 0,
+        "tn": 3,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.15,
+        "n_predicted_unknown": 3
+      },
+      "low": {
+        "n_labeled": 15,
+        "n_unclear": 0,
+        "tp": 0,
+        "fp": 12,
+        "fn": 0,
+        "tn": 3,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.2,
+        "n_predicted_unknown": 6
+      },
+      "medium": {
+        "n_labeled": 13,
+        "n_unclear": 0,
+        "tp": 1,
+        "fp": 9,
+        "fn": 1,
+        "tn": 2,
+        "precision": 0.1,
+        "recall": 0.5,
+        "f1": 0.1667,
+        "accuracy": 0.2308,
+        "n_predicted_unknown": 3
+      }
+    },
+    "footway_by_confidence_stratum": {
+      "high": {
+        "n_labeled": 40,
+        "n_unclear": 0,
+        "tp": 0,
+        "fp": 10,
+        "fn": 3,
+        "tn": 27,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.675
+      },
+      "low": {
+        "n_labeled": 40,
+        "n_unclear": 0,
+        "tp": 0,
+        "fp": 10,
+        "fn": 0,
+        "tn": 30,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.75
+      },
+      "medium": {
+        "n_labeled": 40,
+        "n_unclear": 0,
+        "tp": 0,
+        "fp": 10,
+        "fn": 0,
+        "tn": 30,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.75
+      }
+    },
+    "street_level_only": {
+      "n_rows": 128,
+      "footway_wheelchair_verification": {
+        "n_labeled": 75,
+        "n_unclear": 0,
+        "tp": 0,
+        "fp": 21,
+        "fn": 3,
+        "tn": 51,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.68
+      },
+      "road_sidewalk_inference": {
+        "n_labeled": 42,
+        "n_unclear": 0,
+        "tp": 1,
+        "fp": 36,
+        "fn": 1,
+        "tn": 4,
+        "precision": 0.027,
+        "recall": 0.5,
+        "f1": 0.0513,
+        "accuracy": 0.119,
+        "n_predicted_unknown": 11
+      }
+    },
+    "aerial_only": {
+      "n_rows": 52,
+      "footway_wheelchair_verification": {
+        "n_labeled": 45,
+        "n_unclear": 0,
+        "tp": 0,
+        "fp": 9,
+        "fn": 0,
+        "tn": 36,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.8
+      },
+      "road_sidewalk_inference": {
+        "n_labeled": 6,
+        "n_unclear": 0,
+        "tp": 0,
+        "fp": 2,
+        "fn": 0,
+        "tn": 4,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "accuracy": 0.6667,
+        "n_predicted_unknown": 1
+      }
+    },
+    "status": "evaluated",
+    "interpretation_note": "Footway verified_wheelchair has 0 TP / 30 FP (precision=0.0, recall=0.0); raw accuracy is driven by true-negative majority and must not be cited as positive-class validity. 52/180 rows are aerial-only (Esri z19 without street-level imagery), versus 128/180 street-level rows; aerial-only labels cannot reliably observe curb ramps, widths, or overhead-occluded sidewalks. 12 road_sidewalk_inference rows with predicted_sidewalk_exists='unknown' (or blank) were excluded from binary negative predictions rather than scored as 'no'. Labels from automated VLM pseudo-audits are weak proxy labels and require human street-level or field confirmation before publication claims.",
+    "n_total": 180,
+    "n_labeled": 180,
+    "total_labeled": 180,
+    "street_level_verified_count": 128,
+    "aerial_only_count": 52,
+    "auditor_method": "Qwen/Qwen2.5-VL-7B-Instruct descriptive-first disability-access audit over real KartaView/Traffy street-level photos (128/180) + Esri World Imagery z19 aerial crops (180/180)",
+    "ground_truth_accessible_counts": {
+      "no": 177,
+      "yes": 3
+    },
+    "ground_truth_sidewalk_exists_counts": {
+      "no": 157,
+      "yes": 23
+    },
+    "ground_truth_curb_ramp_counts": {
+      "unknown": 180
+    },
+    "ground_truth_width_ok_counts": {
+      "unknown": 179,
+      "yes": 1
+    },
+    "visible_barriers_counts": {
+      "poles_or_tree": 103,
+      "parked_vehicle": 59,
+      "none": 7,
+      "occluded_trees_or_roof": 5,
+      "vendor_stall": 3,
+      "stairs": 2,
+      "no": 1
+    }
+  },
+  "local_curb_ramp_long_unsplit_ways_excluded": 14
 }
