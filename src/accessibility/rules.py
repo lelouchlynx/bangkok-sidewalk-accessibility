@@ -67,6 +67,19 @@ def evaluate_width_regulation(width_m: Optional[float]) -> str:
     return "non_compliant_narrow"
 
 
+def _to_bool_flag(val: Any) -> bool:
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return False
+    if isinstance(val, str):
+        return val.strip().lower() in ("true", "1", "yes")
+    try:
+        if pd.isna(val):
+            return False
+    except (ValueError, TypeError):
+        pass
+    return bool(val)
+
+
 def evaluate_segment_accessibility_rule(row: Mapping[str, Any]) -> Dict[str, Any]:
     """
     Classify a single pedestrian or stair feature into the unified 4-tier
@@ -117,9 +130,24 @@ def evaluate_segment_accessibility_rule(row: Mapping[str, Any]) -> Dict[str, Any
     if target_type == "cycleway" or bicycle in ("yes", "designated") or cycleway not in ("unknown", "no", "none", "nan", ""):
         return _result("bicycle_or_shared_support", "shared_bicycle_or_cycleway_corridor")
 
+    # Active obstacle signals used to gate CV-only positive promotions (never downgrading OSM/GT)
+    traffy_open_raw = row.get("traffy_open_count", 0)
+    try:
+        traffy_open_cnt = int(float(traffy_open_raw)) if traffy_open_raw is not None and not pd.isna(traffy_open_raw) else 0
+    except (ValueError, TypeError):
+        traffy_open_cnt = 0
+    cv_obs_blocked = _to_bool_flag(row.get("cv_obstacle_blocked", False))
+    active_obstacle_blocks_cv = (traffy_open_cnt > 0) or cv_obs_blocked
+    width_source = str(row.get("width_status", "unknown")).strip().lower()
+    evidence_source = str(row.get("wheelchair_evidence_source", "")).strip().lower()
+    is_gt_audit = evidence_source == "ground_truth_audit"
+    is_cv_only_width = (width_source == "cv_measured") or (evidence_source == "cv_detection")
+
     # Case 5: Measured compliant width (>= 1.50 m) and smooth surface (unless raised kerb)
     smooth_surface = surface in SMOOTH_SURFACES
     if width_status_reg in ("compliant_preferred", "compliant_minimum") and smooth_surface and kerb != "raised":
+        if is_cv_only_width and not is_gt_audit and active_obstacle_blocks_cv:
+            return _result("walkable_unverified_osm", "cv_blocked_by_active_obstacle")
         return _result("verified_accessible", "measured_compliant_width_and_smooth_surface")
 
     # Case 6: Inferred Wheelchair Accessible Tier (requires genuine curb/flush/ramp evidence,
@@ -128,10 +156,11 @@ def evaluate_segment_accessibility_rule(row: Mapping[str, Any]) -> Dict[str, Any
         kerb in ("flush", "lowered", "no")
         or ramp in ("yes", "lowered")
         or ramp_wc == "yes"
-        or bool(row.get("cv_curb_ramp", False))
         or target_type in ("pedestrian_mall", "living_street")
     )
-    has_propagated_curb = bool(row.get("has_curb_ramp", False))
+    has_osm_propagated_curb = _to_bool_flag(row.get("has_curb_ramp", False))
+    has_cv_curb_ramp = _to_bool_flag(row.get("cv_curb_ramp", False))
+    has_propagated_curb = has_osm_propagated_curb or has_cv_curb_ramp
 
     length_m_raw = row.get("length_m")
     try:
@@ -151,6 +180,13 @@ def evaluate_segment_accessibility_rule(row: Mapping[str, Any]) -> Dict[str, Any
         propagated_is_local = (length_m <= MAX_UNSPLIT_CURB_PROPAGATION_M) or (ramp_node_count >= required_nodes)
 
     if smooth_surface and (has_explicit_flush_or_ramp or (has_propagated_curb and propagated_is_local)):
+        is_cv_only_inferred = (
+            (not has_explicit_flush_or_ramp)
+            and (not has_osm_propagated_curb)
+            and (has_cv_curb_ramp or evidence_source == "cv_detection")
+        )
+        if is_cv_only_inferred and not is_gt_audit and active_obstacle_blocks_cv:
+            return _result("walkable_unverified_osm", "cv_blocked_by_active_obstacle")
         return _result("verified_accessible", "inferred_paved_flush_or_ramped_corridor")
 
     if smooth_surface and has_propagated_curb and not propagated_is_local:
@@ -194,12 +230,23 @@ def apply_rules_to_footways(gdf_footways: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         reason = str(out.at[idx, "tier_reason"])
         if tier == "verified_accessible" and existing_src in ("ground_truth_audit", "cv_detection", "node_curb_propagation"):
             continue
-        if reason == "width_below_1_50m_regulation" and "width_status" in out.columns and str(out.at[idx, "width_status"]) == "cv_measured":
-            out.at[idx, "wheelchair_evidence_source"] = "cv_detection"
-            continue
+        if reason in ("width_below_1_50m_regulation", "cv_blocked_by_active_obstacle"):
+            if (
+                existing_src == "cv_detection"
+                or ("width_status" in out.columns and str(out.at[idx, "width_status"]) == "cv_measured")
+                or ("cv_curb_ramp" in out.columns and _to_bool_flag(out.at[idx, "cv_curb_ramp"]))
+            ):
+                out.at[idx, "wheelchair_evidence_source"] = "cv_detection"
+                continue
         if reason == "inferred_paved_flush_or_ramped_corridor":
-            has_prop = bool(out.at[idx, "has_curb_ramp"]) if "has_curb_ramp" in out.columns else False
-            out.at[idx, "wheelchair_evidence_source"] = "node_curb_propagation" if has_prop else "osm_explicit"
+            has_prop = _to_bool_flag(out.at[idx, "has_curb_ramp"]) if "has_curb_ramp" in out.columns else False
+            has_cv_prop = _to_bool_flag(out.at[idx, "cv_curb_ramp"]) if "cv_curb_ramp" in out.columns else False
+            if has_prop:
+                out.at[idx, "wheelchair_evidence_source"] = "node_curb_propagation"
+            elif has_cv_prop:
+                out.at[idx, "wheelchair_evidence_source"] = "cv_detection"
+            else:
+                out.at[idx, "wheelchair_evidence_source"] = "osm_inferred_pedestrian_street"
         elif reason in reason_to_source:
             out.at[idx, "wheelchair_evidence_source"] = reason_to_source[reason]
         else:
