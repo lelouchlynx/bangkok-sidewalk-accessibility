@@ -1889,13 +1889,20 @@ input[type="text"],
 
 .plan-input-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
 
+.plan-pick-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .nav-autocomplete-wrap {
   position: relative;
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
 }
 
@@ -1905,8 +1912,8 @@ input[type="text"],
 }
 
 .btn-pick {
-  padding: 0 11px;
-  font-size: 12.5px;
+  padding: 0 10px;
+  font-size: 12px;
   flex-shrink: 0;
 }
 
@@ -1946,8 +1953,14 @@ input[type="text"],
   font-family: inherit;
 }
 
-.nav-suggest-item:hover {
+.nav-suggest-item:hover,
+.nav-suggest-item.is-active {
   background: var(--bg-subtle);
+}
+
+.nav-suggest-item.is-active {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
 }
 
 .nav-suggest-name {
