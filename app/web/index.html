@@ -2,19 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https:;">
-  <title>Bangkok Sidewalk Accessibility Explorer</title>
-  <meta name="description" content="Explore recorded sidewalk conditions, reported barriers, and stair-avoiding detour estimates across all 50 Bangkok districts to make more informed wheelchair travel decisions." />
+  <title>Bangkok Sidewalk Accessibility Explorer — Walking, Wheelchair &amp; Cycling</title>
+  <meta name="description" content="Explore walking footpaths, wheelchair-accessible conditions, cycling corridors, citizen-reported barriers, and evidence provenance across all 50 Bangkok districts." />
 
   <!-- OpenGraph / Social Meta -->
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Bangkok Sidewalk Accessibility Explorer" />
-  <meta property="og:description" content="Explore recorded sidewalk conditions, reported barriers, and stair-avoiding detour estimates across all 50 Bangkok districts to make more informed wheelchair travel decisions." />
+  <meta property="og:description" content="Explore walking footpaths, wheelchair-accessible conditions, cycling corridors, citizen-reported barriers, and evidence provenance across all 50 Bangkok districts." />
   <meta property="og:image" content="og-preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Bangkok Sidewalk Accessibility Explorer" />
-  <meta name="twitter:description" content="Explore recorded sidewalk conditions, reported barriers, and stair-avoiding detour estimates across all 50 Bangkok districts to make more informed wheelchair travel decisions." />
+  <meta name="twitter:description" content="Explore walking footpaths, wheelchair-accessible conditions, cycling corridors, citizen-reported barriers, and evidence provenance across all 50 Bangkok districts." />
   <meta name="twitter:image" content="og-preview.png" />
 
   <!-- Inline SVG Favicon -->
@@ -47,7 +47,7 @@ __CSS_BUNDLE__
         <span class="brand-name">Bangkok Sidewalk Explorer</span>
       </a>
       <ul class="nav-links">
-        <li><a href="#explorer">Explore Map</a></li>
+        <li><a href="#explorer">Map</a></li>
         <li><a href="#corridors">Crossings</a></li>
         <li><a href="#trust-guide">Data &amp; Limits</a></li>
       </ul>
@@ -55,19 +55,19 @@ __CSS_BUNDLE__
   </header>
 
   <main id="main">
-    <!-- Hero: Clear Purpose + One Primary Action + Quick Area Jumps -->
+    <!-- Hero: Walking, Wheelchair Mobility & Cycling Overview -->
     <section class="hero container" id="top" aria-labelledby="hero-title">
-      <p class="eyebrow mono" id="heroEyebrow">WHEELCHAIR TRAVEL DECISION SUPPORT · ALL 50 BANGKOK DISTRICTS</p>
+      <p class="eyebrow mono" id="heroEyebrow">WALKING, WHEELCHAIR &amp; CYCLING DECISION SUPPORT · ALL 50 BANGKOK DISTRICTS</p>
       <h1 id="hero-title" class="hero-title">
-        Explore sidewalk conditions and spot barriers before travelling in Bangkok.
+        See how Bangkok serves walkers, wheelchair users, and cyclists — and what street maps still miss.
       </h1>
       <p class="hero-lead" id="heroLead">
-        Check recorded sidewalk coverage, un-ramped stairways, and citizen-reported street barriers across Bangkok. Because most mapped footpaths still lack width and curb-ramp details, this explorer helps you anticipate barriers and compare options — not guarantee an accessible route.
+        Walking footpaths, wheelchair-accessible corridors, and cycling lanes are measured and scored separately using actual data classes. Missing tags stay labeled <strong>Unknown</strong>, and every badge distinguishes <strong>Measured</strong>, <strong>Inferred</strong>, <strong>Reported</strong>, and <strong>Unknown</strong> evidence — advisory only, never a route guarantee.
       </p>
 
       <div class="hero-actions">
         <a href="#explorer" class="btn-primary btn-lg" id="btnHeroExplore">Explore an area</a>
-        <a href="#trust-guide" class="btn-secondary btn-lg">How to read this data</a>
+        <a href="#trust-guide" class="btn-secondary btn-lg">Evidence &amp; data limits</a>
       </div>
 
       <div class="quick-areas-wrap" aria-label="Popular Bangkok areas">
@@ -78,43 +78,59 @@ __CSS_BUNDLE__
           <button type="button" class="quick-chip" data-quick-district="Samphanthawong" data-quick-latlon="13.7388,100.5082" data-quick-zoom="16">Yaowarat (Chinatown)</button>
           <button type="button" class="quick-chip" data-quick-district="Khlong Toei" data-quick-latlon="13.7368,100.5604" data-quick-zoom="15">Asok &amp; Sukhumvit</button>
           <button type="button" class="quick-chip" data-quick-district="Ratchathewi" data-quick-latlon="13.7627,100.5371" data-quick-zoom="15">Victory Monument</button>
-          <button type="button" class="quick-chip" data-quick-district="Phasi Charoen" data-quick-latlon="13.7208,100.4578" data-quick-zoom="15">Bang Wa</button>
+          <button type="button" class="quick-chip" data-quick-district="Thawi Watthana" data-quick-latlon="13.7765,100.3620" data-quick-zoom="13">Thawi Watthana (Cycling #1)</button>
         </div>
       </div>
 
-      <div class="snapshot-grid" id="snapshotGrid" aria-label="Citywide data snapshot">
-        <article class="snapshot-card">
-          <div class="snapshot-top">
-            <span class="snapshot-metric mono" id="snapVerifiedKm">44 km</span>
-            <span class="snapshot-tag mono" id="snapVerifiedShare">~1.4% of mapped paths</span>
+      <!-- 3 Multimodal Mode Overview Cards -->
+      <div class="snapshot-grid mode-overview-grid" id="snapshotGrid" aria-label="Citywide walking, wheelchair, and cycling overview">
+        <article class="snapshot-card mode-card mode-walking">
+          <div class="mode-card-head">
+            <span class="mode-pill mode-pill-walk">Walking</span>
+            <span class="snapshot-tag mono" id="walkScoreTag">—</span>
           </div>
-          <h2 class="snapshot-title">Verified paths</h2>
-          <p class="snapshot-desc" id="snapVerifiedDesc">
-            Recorded ≥1.5 m clear width, smooth surface, or ramped/flush curbs (35 explicit OSM, 81 inferred pedestrian streets, 151 regulatory width/surface, 50 curb-propagated, 4 unblocked CV, 2 field audits). Note: 72 non-CV verified segments still have active open Traffy reports nearby.
-          </p>
+          <div class="snapshot-top">
+            <span class="snapshot-metric mono" id="walkTotalKm">—</span>
+            <span class="snapshot-unit" id="walkSegsLabel">mapped footpaths</span>
+          </div>
+          <ul class="mode-stat-list" id="walkStatList"></ul>
+          <p class="snapshot-desc" id="walkDesc">Loading walking network totals...</p>
         </article>
 
-        <article class="snapshot-card">
-          <div class="snapshot-top">
-            <span class="snapshot-metric mono" id="snapUnverifiedPct">~98%</span>
-            <span class="snapshot-tag mono" id="snapUnverifiedTag">Missing width &amp; curb tags</span>
+        <article class="snapshot-card mode-card mode-wheelchair">
+          <div class="mode-card-head">
+            <span class="mode-pill mode-pill-wc">Wheelchair</span>
+            <span class="snapshot-tag mono" id="wcScoreTag">—</span>
           </div>
-          <h2 class="snapshot-title">Unverified details</h2>
-          <p class="snapshot-desc" id="snapUnverifiedDesc">
-            Mapped footpaths missing accessibility records are labeled Unverified — never assumed clear or impassable.
-          </p>
+          <div class="snapshot-top">
+            <span class="snapshot-metric mono" id="wcVerifiedKm">—</span>
+            <span class="snapshot-unit" id="wcShareLabel">verified step-free</span>
+          </div>
+          <ul class="mode-stat-list" id="wcStatList"></ul>
+          <p class="snapshot-desc" id="wcDesc">Loading wheelchair accessibility breakdown...</p>
         </article>
 
-        <article class="snapshot-card">
-          <div class="snapshot-top">
-            <span class="snapshot-metric mono" id="snapBarriersTotal">45,673</span>
-            <span class="snapshot-tag mono" id="snapBarriersTag">Mapped &amp; reported</span>
+        <article class="snapshot-card mode-card mode-cycling">
+          <div class="mode-card-head">
+            <span class="mode-pill mode-pill-bike">Cycling</span>
+            <span class="snapshot-tag mono" id="bikeScoreTag">—</span>
           </div>
-          <h2 class="snapshot-title">Known &amp; reported barriers</h2>
-          <p class="snapshot-desc" id="snapBarriersDesc">
-            Stairways, narrow paths (&lt;1.5 m), Traffy Fondue citizen reports, and street-photo detections combined for planning.
-          </p>
+          <div class="snapshot-top">
+            <span class="snapshot-metric mono" id="bikeTotalKm">—</span>
+            <span class="snapshot-unit" id="bikeShareLabel">bike &amp; shared paths</span>
+          </div>
+          <ul class="mode-stat-list" id="bikeStatList"></ul>
+          <p class="snapshot-desc" id="bikeDesc">Loading cycling corridor totals...</p>
         </article>
+      </div>
+
+      <!-- Evidence Provenance Key -->
+      <div class="evidence-key-strip" aria-label="Evidence provenance definitions">
+        <span class="evidence-key-title">Evidence tags:</span>
+        <span class="evidence-key-item"><span class="ev-badge ev-measured">Measured</span> Direct OSM tag, field audit, or guarded CV width</span>
+        <span class="evidence-key-item"><span class="ev-badge ev-inferred">Inferred</span> Spatial join, street rule, or ≤300 m curb ramp</span>
+        <span class="evidence-key-item"><span class="ev-badge ev-reported">Reported</span> Traffy Fondue tickets &amp; CV obstacle photos</span>
+        <span class="evidence-key-item"><span class="ev-badge ev-unknown">Unknown</span> Missing width/curb tags — never assumed safe</span>
       </div>
     </section>
 
@@ -123,12 +139,12 @@ __CSS_BUNDLE__
       <div class="explorer-head">
         <div>
           <h2 id="explorer-title" class="section-title">Bangkok Sidewalk Explorer</h2>
-          <p class="section-subtitle">Follow the four steps below to check an area before you go.</p>
+          <p class="section-subtitle">Inspect walking, wheelchair, and cycling conditions separately across all 50 districts.</p>
         </div>
         <ol class="journey-strip" aria-label="Explorer workflow steps">
           <li class="journey-step is-active" data-journey="1"><span class="journey-num mono">1</span><span>Explore area</span></li>
           <li class="journey-step" data-journey="2"><span class="journey-num mono">2</span><span>Conditions</span></li>
-          <li class="journey-step" data-journey="3"><span class="journey-num mono">3</span><span>Spot barriers</span></li>
+          <li class="journey-step" data-journey="3"><span class="journey-num mono">3</span><span>Barriers</span></li>
           <li class="journey-step" data-journey="4"><span class="journey-num mono">4</span><span>Compare path</span></li>
         </ol>
       </div>
@@ -168,7 +184,7 @@ __CSS_BUNDLE__
           </div>
 
           <div class="district-drawer" id="districtDrawer" hidden>
-            <div class="tier-filter-row" id="tierFilterRow" role="group" aria-label="Filter districts by condition score">
+            <div class="tier-filter-row" id="tierFilterRow" role="group" aria-label="Filter districts by active score lens">
               <button type="button" class="filter-chip active" data-tier="ALL" aria-pressed="true">All <span class="chip-count mono" id="countAll">50</span></button>
               <button type="button" class="filter-chip" data-tier="better" aria-pressed="false">Higher 60+ <span class="chip-count mono" id="countBetter">0</span></button>
               <button type="button" class="filter-chip" data-tier="moderate" aria-pressed="false">Moderate 50–59 <span class="chip-count mono" id="countModerate">0</span></button>
@@ -185,25 +201,33 @@ __CSS_BUNDLE__
 
         <!-- Map Column (right sticky on desktop, between search & tabs on mobile) -->
         <div class="explorer-map-col">
-          <div class="map-quick-bar" role="group" aria-label="Quick map layers">
-            <button type="button" class="map-toggle-pill active" id="pillVerified" aria-pressed="true">
-              <span class="swatch-line swatch-emerald" aria-hidden="true"></span>
-              <span>Verified paths</span>
-            </button>
-            <button type="button" class="map-toggle-pill active" id="pillStairsNarrow" aria-pressed="true">
-              <span class="swatch-line swatch-red" aria-hidden="true"></span>
-              <span>Stairs &amp; &lt;1.5m</span>
-            </button>
-            <button type="button" class="map-toggle-pill" id="pillReportedBarriers" aria-pressed="false">
-              <span class="swatch-dot swatch-amber" aria-hidden="true"></span>
-              <span>Reported barriers</span>
-              <span class="pill-count mono" id="mapBarrierCount">0</span>
-            </button>
+          <div class="map-toolbar">
+            <div class="map-quick-bar" role="group" aria-label="Quick map layers">
+              <button type="button" class="map-toggle-pill active" id="pillVerified" aria-pressed="true">
+                <span class="swatch-line swatch-emerald" aria-hidden="true"></span>
+                <span>Verified WC</span>
+              </button>
+              <button type="button" class="map-toggle-pill active" id="pillStairsNarrow" aria-pressed="true">
+                <span class="swatch-line swatch-red" aria-hidden="true"></span>
+                <span>Stairs &amp; &lt;1.5m</span>
+              </button>
+              <button type="button" class="map-toggle-pill" id="pillBikeQuick" aria-pressed="false">
+                <span class="swatch-dashed swatch-orange" aria-hidden="true"></span>
+                <span>Cycling</span>
+              </button>
+              <button type="button" class="map-toggle-pill" id="pillReportedBarriers" aria-pressed="false">
+                <span class="swatch-dot swatch-amber" aria-hidden="true"></span>
+                <span>Reported</span>
+                <span class="pill-count mono" id="mapBarrierCount">0</span>
+              </button>
+            </div>
+
+            <!-- Pinned outside horizontal scroll so Layers trigger is always visible on mobile -->
             <div class="layers-wrap">
               <button
                 type="button"
                 id="btnLayers"
-                class="map-toggle-pill"
+                class="map-toggle-pill btn-layers-trigger"
                 aria-expanded="false"
                 aria-controls="layersPopover"
               >
@@ -222,6 +246,13 @@ __CSS_BUNDLE__
                 </div>
 
                 <fieldset class="popover-group">
+                  <legend>District shading metric</legend>
+                  <label class="radio-row"><input type="radio" name="choroplethLens" value="wheelchair" checked /><span>Wheelchair Score (0–100)</span></label>
+                  <label class="radio-row"><input type="radio" name="choroplethLens" value="bicycle" /><span>Cycling Score (0–100)</span></label>
+                  <label class="radio-row"><input type="radio" name="choroplethLens" value="coverage" /><span>OSM Map Data Coverage (%)</span></label>
+                </fieldset>
+
+                <fieldset class="popover-group">
                   <legend>Map style</legend>
                   <label class="radio-row"><input type="radio" name="basemap" value="esri_light" checked /><span>Light Gray (Default)</span></label>
                   <label class="radio-row"><input type="radio" name="basemap" value="esri_street" /><span>Street Detail</span></label>
@@ -230,7 +261,7 @@ __CSS_BUNDLE__
                 </fieldset>
 
                 <fieldset class="popover-group">
-                  <legend>Additional overlays</legend>
+                  <legend>Path &amp; barrier overlays</legend>
                   <label class="check-row">
                     <input type="checkbox" id="toggleDistricts" checked />
                     <span class="swatch-square swatch-blue" aria-hidden="true"></span>
@@ -239,17 +270,17 @@ __CSS_BUNDLE__
                   <label class="check-row">
                     <input type="checkbox" id="toggleCvGt" checked />
                     <span class="swatch-dot swatch-violet" aria-hidden="true"></span>
-                    <span>Field audit spots (Chinatown)</span>
+                    <span>Field audit spots (Measured)</span>
                   </label>
                   <label class="check-row">
                     <input type="checkbox" id="toggleWalkable" />
                     <span class="swatch-line swatch-slate" aria-hidden="true"></span>
-                    <span id="layerUnverifiedLabel">All unverified paths (~2,490 km)</span>
+                    <span id="layerUnverifiedLabel">Walkable unverified paths</span>
                   </label>
                   <label class="check-row">
                     <input type="checkbox" id="toggleBikeShared" />
                     <span class="swatch-dashed swatch-orange" aria-hidden="true"></span>
-                    <span id="layerBikeLabel">Bike/shared lanes (not wheelchair-verified)</span>
+                    <span id="layerBikeLabel">Bike/shared lanes (isolated)</span>
                   </label>
                 </fieldset>
               </div>
@@ -257,13 +288,14 @@ __CSS_BUNDLE__
           </div>
 
           <div class="map-shell" id="mapShell">
-            <div id="map" class="map-canvas" role="region" aria-label="Interactive Bangkok sidewalk accessibility map"></div>
+            <div id="map" class="map-canvas" role="region" aria-label="Interactive Bangkok walking, wheelchair, and cycling map"></div>
 
-            <!-- Compact Top Status Pill -->
+            <!-- Compact Top Status Pill + Mobile Jump Action -->
             <div class="map-top-bar">
               <div class="map-status-pill" id="mapStatusPill" aria-live="polite">
                 Tap a district or search an area to begin
               </div>
+              <button type="button" class="btn-map-inspect is-hidden" id="btnMapInspectJump">Inspect ↓</button>
               <button type="button" class="btn-map-clear is-hidden" id="btnClearActiveRoute">Clear path</button>
             </div>
 
@@ -284,8 +316,8 @@ __CSS_BUNDLE__
             <details class="map-legend" id="mapLegend" open>
               <summary class="map-legend-summary">Legend</summary>
               <div class="legend-content">
-                <div class="legend-row">
-                  <span class="legend-group-label">Score</span>
+                <div class="legend-row" id="legendScoreRow">
+                  <span class="legend-group-label" id="legendScoreTitle">WC Score</span>
                   <span class="legend-item"><span class="legend-box" style="background:#0369a1;"></span>Higher 60+</span>
                   <span class="legend-item"><span class="legend-box" style="background:#7dd3fc;"></span>Moderate 50–59</span>
                   <span class="legend-item"><span class="legend-box" style="background:#fbbf24;"></span>Limited 45–49</span>
@@ -293,14 +325,15 @@ __CSS_BUNDLE__
                 </div>
                 <div class="legend-row legend-layers-row">
                   <span class="legend-group-label">Map</span>
-                  <span class="legend-item" data-leg="wc"><span class="swatch-line swatch-emerald"></span>Verified path</span>
+                  <span class="legend-item" data-leg="wc"><span class="swatch-line swatch-emerald"></span>Verified WC</span>
                   <span class="legend-item" data-leg="stairs"><span class="swatch-line swatch-red"></span>Stairs / &lt;1.5m</span>
                   <span class="legend-item" data-leg="audit"><span class="swatch-dot swatch-violet"></span>Field audit</span>
                   <span class="legend-item is-hidden" data-leg="obstacles"><span class="swatch-dot swatch-amber"></span>Reported barrier</span>
-                  <span class="legend-item is-hidden" data-leg="unverified"><span class="swatch-line swatch-slate"></span>Unverified path</span>
-                  <span class="legend-item is-hidden" data-leg="bike"><span class="swatch-dashed swatch-orange"></span>Bike/shared (not WC-verified)</span>
-                  <span class="legend-item is-hidden" data-leg="route-foot"><span class="swatch-dashed swatch-charcoal"></span>Shortest walk</span>
-                  <span class="legend-item is-hidden" data-leg="route-wc"><span class="swatch-line swatch-emerald"></span>Stair-avoiding estimate</span>
+                  <span class="legend-item is-hidden" data-leg="unverified"><span class="swatch-line swatch-slate"></span>Unverified (Unknown)</span>
+                  <span class="legend-item is-hidden" data-leg="bike"><span class="swatch-dashed swatch-orange"></span>Bike/shared (isolated)</span>
+                  <span class="legend-item is-hidden" data-leg="route-foot"><span class="swatch-dashed swatch-charcoal"></span>Walking</span>
+                  <span class="legend-item is-hidden" data-leg="route-wc"><span class="swatch-line swatch-emerald"></span>Wheelchair</span>
+                  <span class="legend-item is-hidden" data-leg="route-bike"><span class="swatch-dashed swatch-orange"></span>Cycling</span>
                 </div>
               </div>
             </details>
@@ -308,7 +341,7 @@ __CSS_BUNDLE__
         </div>
 
         <!-- Steps 2, 3 & 4: Tabbed Inspector Panel -->
-        <aside class="inspector-card" aria-label="Area conditions, barriers, and path comparison">
+        <aside class="inspector-card" id="inspectorCard" aria-label="Area conditions, barriers, and path comparison">
           <div class="inspector-tabs" role="tablist" aria-label="Explorer steps">
             <button type="button" role="tab" class="inspector-tab active" id="tabArea" data-tab="area" aria-controls="panelArea" aria-selected="true">
               <span class="tab-step mono">2</span>
@@ -321,30 +354,38 @@ __CSS_BUNDLE__
             </button>
             <button type="button" role="tab" class="inspector-tab" id="tabPlan" data-tab="plan" aria-controls="panelPlan" aria-selected="false">
               <span class="tab-step mono">4</span>
-              <span>Compare Path</span>
+              <span>Compare</span>
             </button>
           </div>
+
+          <button type="button" class="mobile-back-to-map" id="btnMobileBackToMap">↑ Back to map</button>
 
           <!-- TAB 1 / STEP 2: AREA CONDITIONS -->
           <section id="panelArea" class="inspector-panel" role="tabpanel" aria-labelledby="tabArea">
             <div id="areaOverviewState" class="panel-overview">
-              <h3 class="panel-heading">Understand an area before you go</h3>
+              <h3 class="panel-heading">Compare all 50 districts</h3>
               <p class="panel-intro">
-                Select any district on the map or search above to see its condition score, map data coverage, verified paths, and recorded barriers.
+                Switch the ranking lens below or tap a district on the map to inspect its actual path classes, width compliance, and evidence provenance.
               </p>
+
+              <div class="lens-switch-row" id="lensSwitchRow" role="group" aria-label="District ranking and map metric">
+                <button type="button" class="seg-btn active" data-lens="wheelchair" aria-pressed="true">Wheelchair</button>
+                <button type="button" class="seg-btn" data-lens="bicycle" aria-pressed="false">Cycling</button>
+                <button type="button" class="seg-btn" data-lens="coverage" aria-pressed="false">Coverage</button>
+              </div>
 
               <div class="overview-rank-group">
                 <div class="overview-rank-head">
-                  <span class="overview-rank-title">Highest recorded scores</span>
-                  <span class="tier-pill tier-better">60+</span>
+                  <span class="overview-rank-title" id="topRankTitle">Highest wheelchair scores</span>
+                  <span class="tier-pill tier-better" id="topRankBadge">60+</span>
                 </div>
                 <div class="rank-list" id="topFiveList" role="list"></div>
               </div>
 
               <div class="overview-rank-group">
                 <div class="overview-rank-head">
-                  <span class="overview-rank-title">Largest mapped gaps</span>
-                  <span class="tier-pill tier-major">&lt;45</span>
+                  <span class="overview-rank-title" id="bottomRankTitle">Lowest wheelchair scores</span>
+                  <span class="tier-pill tier-major" id="bottomRankBadge">&lt;45</span>
                 </div>
                 <div class="rank-list" id="bottomFiveList" role="list"></div>
               </div>
@@ -364,6 +405,7 @@ __CSS_BUNDLE__
 
               <div class="dc-badges-row">
                 <span class="tier-pill mono" id="dcScorePill">—</span>
+                <span class="mode-score-pill mono" id="dcBikePill">—</span>
                 <span class="detail-badge" id="dcCoverageBadge">—</span>
               </div>
 
@@ -375,15 +417,25 @@ __CSS_BUNDLE__
 
               <div class="dc-takeaway" id="dcTakeaway"></div>
 
+              <!-- District Actual Path Class Breakdown (Zero Subtraction) -->
+              <div class="dc-class-box" id="dcClassBox">
+                <div class="dc-class-head">
+                  <span class="field-label">Mapped paths by actual class</span>
+                  <span class="mono dc-class-total" id="dcClassTotal">—</span>
+                </div>
+                <div class="stacked-bar" aria-hidden="true" id="dcClassBar"></div>
+                <ul class="dc-class-list" id="dcClassList"></ul>
+              </div>
+
               <div class="dc-stats-grid" id="dcStatsGrid"></div>
 
               <div class="panel-cta-stack">
                 <button type="button" class="btn-primary btn-block" id="btnAreaToBarriers">Spot barriers in this area →</button>
-                <button type="button" class="btn-secondary btn-block" id="btnAreaToPlan">Compare a path here →</button>
+                <button type="button" class="btn-secondary btn-block" id="btnAreaToPlan">Compare paths here →</button>
               </div>
 
               <details class="subscores-details" id="dcSubscoresDetails" open>
-                <summary>What drives this score</summary>
+                <summary>What drives the wheelchair score</summary>
                 <div class="subscore-list" id="dcSubscores"></div>
               </details>
 
@@ -399,7 +451,7 @@ __CSS_BUNDLE__
                 <span class="switch-text">Show reported barriers on map</span>
               </label>
               <span class="obs-status-note" id="obsStatusNote">
-                Turn on to inspect citizen reports (Traffy Fondue), photo detections, and mapped stairs or narrow paths in the current view.
+                Turn on to inspect citizen reports (Traffy Fondue), photo detections (CV), and mapped stairs or narrow paths in view.
               </span>
             </div>
 
@@ -409,12 +461,12 @@ __CSS_BUNDLE__
             </div>
 
             <div class="field-group">
-              <label for="obsSourceSelect" class="field-label">Data source</label>
+              <label for="obsSourceSelect" class="field-label">Data source &amp; evidence type</label>
               <select id="obsSourceSelect" class="form-select">
                 <option value="all">All sources</option>
-                <option value="traffy">Citizen reports (Traffy Fondue)</option>
-                <option value="cv">Photo detections (CV)</option>
-                <option value="osm">Mapped stairs &amp; narrow (&lt;1.5 m)</option>
+                <option value="traffy">Reported — Traffy Fondue citizen tickets</option>
+                <option value="cv">Reported — Street-photo detections (CV)</option>
+                <option value="osm">Measured — Mapped stairs &amp; narrow (&lt;1.5 m)</option>
               </select>
             </div>
 
@@ -430,6 +482,7 @@ __CSS_BUNDLE__
                 <button type="button" class="filter-chip" data-obs-cat="damaged_or_uneven_pavement" aria-pressed="false">Broken pavement</button>
                 <button type="button" class="filter-chip" data-obs-cat="utility_or_infrastructure_obstruction" aria-pressed="false">Utility poles</button>
                 <button type="button" class="filter-chip" data-obs-cat="crossing_or_footbridge_hazard" aria-pressed="false">Crossing / bridge</button>
+                <button type="button" class="filter-chip" data-obs-cat="bike_lane_obstruction" aria-pressed="false">Bike lane</button>
                 <button type="button" class="filter-chip" data-obs-cat="flooding_or_drainage_hazard" aria-pressed="false">Flooding</button>
               </div>
             </div>
@@ -441,15 +494,15 @@ __CSS_BUNDLE__
             <div id="obsVisibleList" class="obs-visible-list"></div>
 
             <div class="panel-cta-stack">
-              <button type="button" class="btn-secondary btn-block" id="btnBarriersToPlan">Compare a travel path →</button>
+              <button type="button" class="btn-secondary btn-block" id="btnBarriersToPlan">Compare travel paths →</button>
             </div>
           </section>
 
           <!-- TAB 3 / STEP 4: COMPARE PATH (ADVISORY) -->
           <section id="panelPlan" class="inspector-panel" role="tabpanel" aria-labelledby="tabPlan" hidden>
             <div class="advisory-box" role="note">
-              <strong>For travel planning only — not a guaranteed accessible route.</strong>
-              Stair-avoiding estimates bypass mapped stairways and penalize reported barriers, but unverified segments may still lack curb ramps or clear width.
+              <strong>Advisory comparison only — not a guaranteed accessible route.</strong>
+              Compares walking, wheelchair (stair-avoiding), and cycling paths side by side. Unverified segments may still lack curb ramps or clear width.
             </div>
 
             <div class="field-group">
@@ -472,7 +525,7 @@ __CSS_BUNDLE__
                   </div>
                   <div class="plan-pick-actions">
                     <button type="button" class="btn-secondary btn-pick" id="btnPickOrigin">Tap map</button>
-                    <button type="button" class="btn-secondary btn-pick" id="btnCenterOrigin" aria-label="Set origin to current map center">Use map center</button>
+                    <button type="button" class="btn-secondary btn-pick" id="btnCenterOrigin" aria-label="Set origin to current map center">Map center</button>
                   </div>
                 </div>
               </div>
@@ -490,7 +543,7 @@ __CSS_BUNDLE__
                   </div>
                   <div class="plan-pick-actions">
                     <button type="button" class="btn-secondary btn-pick" id="btnPickDest">Tap map</button>
-                    <button type="button" class="btn-secondary btn-pick" id="btnCenterDest" aria-label="Set destination to current map center">Use map center</button>
+                    <button type="button" class="btn-secondary btn-pick" id="btnCenterDest" aria-label="Set destination to current map center">Map center</button>
                   </div>
                 </div>
               </div>
@@ -501,7 +554,7 @@ __CSS_BUNDLE__
               </label>
 
               <div class="plan-actions">
-                <button type="button" class="btn-primary btn-block" id="btnComputeRoute">Check stair-avoiding path</button>
+                <button type="button" class="btn-primary btn-block" id="btnComputeRoute">Compare all 3 modes</button>
                 <button type="button" class="btn-secondary" id="btnClearNavRoute">Clear</button>
               </div>
 
@@ -514,11 +567,11 @@ __CSS_BUNDLE__
                 <span class="trip-impact-badge" id="decisionBadge"></span>
               </div>
 
-              <div class="decision-cards" id="navCompareGrid"></div>
+              <div class="decision-cards decision-cards-3" id="navCompareGrid"></div>
 
               <div class="evidence-breakdown" id="pathEvidenceBox" hidden>
                 <div class="evidence-breakdown-head">
-                  <span class="sub-label">Stair-avoiding path data coverage</span>
+                  <span class="sub-label">Wheelchair path evidence breakdown</span>
                   <span class="mono sub-label-val" id="pathEvidencePctLabel"></span>
                 </div>
                 <div class="stacked-bar" aria-hidden="true" id="pathEvidenceBar"></div>
@@ -540,69 +593,214 @@ __CSS_BUNDLE__
     <!-- Supporting Section 1: Real Bangkok Crossings -->
     <section class="section container" id="corridors" aria-labelledby="corridors-title">
       <div class="section-head">
-        <h2 id="corridors-title" class="section-title">Real Bangkok Crossings: Why Barrier Awareness Matters</h2>
+        <h2 id="corridors-title" class="section-title">Real Bangkok Crossings: Walking vs. Wheelchair vs. Cycling</h2>
         <p class="section-subtitle">
-          Seven pre-computed crossings and corridors showing how a single staircase turns a short walk into a detour or dead end. Select any example to inspect it on the map.
+          Seven pre-computed crossings and corridors showing how stairs, narrow gaps, and bike channels affect each mode differently. Select any example to inspect it on the map.
         </p>
       </div>
       <div class="trips-grid" id="tripsGrid"></div>
     </section>
 
-    <!-- Supporting Section 2: Trust, Transparency & Limitations -->
+    <!-- Supporting Section 2: Data Transparency, Evidence Provenance & Multimodal Definitions -->
     <section class="section container" id="trust-guide" aria-labelledby="trust-title">
       <div class="section-head">
-        <h2 id="trust-title" class="section-title">How to Read This Data &amp; Why No Route Is Guaranteed</h2>
+        <h2 id="trust-title" class="section-title">Data Transparency, Evidence Provenance &amp; Coverage Gaps</h2>
         <p class="section-subtitle">
-          Honest sidewalk data separates what is verified, what is reported by residents, and what is still missing from street maps.
+          Every figure below comes directly from its underlying data class — never estimated by subtraction, and separating raw OpenStreetMap missingness from post-CV detections.
         </p>
       </div>
 
-      <div class="analysis-grid">
-        <article class="analysis-card">
-          <h3 class="analysis-title">What Street Maps Miss Across Bangkok</h3>
-          <p class="analysis-lead">Share of OpenStreetMap features missing each accessibility detail citywide.</p>
-          <dl class="bar-chart-list" id="missingnessBars"></dl>
-          <p class="analysis-footnote">
-            Missing details are always shown as <em>Unverified</em> — never assumed safe or impassable.
-          </p>
+      <!-- 4-Column Evidence Provenance Taxonomy -->
+      <div class="evidence-grid" id="evidenceTaxonomyGrid" aria-label="Evidence provenance breakdown">
+        <article class="evidence-card ev-card-measured">
+          <div class="ev-card-top">
+            <span class="ev-badge ev-measured">Measured</span>
+            <span class="ev-card-metric mono" id="evMeasuredMetric">—</span>
+          </div>
+          <h3 class="ev-card-title">Direct tags &amp; guarded widths</h3>
+          <p class="ev-card-desc" id="evMeasuredDesc">Explicit OSM wheelchair/width/surface tags, Chinatown field audits, and guarded CV widths (≥1.50 m unblocked or &lt;1.50 m barriers).</p>
         </article>
 
+        <article class="evidence-card ev-card-inferred">
+          <div class="ev-card-top">
+            <span class="ev-badge ev-inferred">Inferred</span>
+            <span class="ev-card-metric mono" id="evInferredMetric">—</span>
+          </div>
+          <h3 class="ev-card-title">Rule &amp; spatial inference</h3>
+          <p class="ev-card-desc" id="evInferredDesc">Smooth pedestrian/living streets, ≤300 m curb-ramp propagation, and road-to-footway joins. Advisory ML enrichment stays strictly isolated in separate columns.</p>
+        </article>
+
+        <article class="evidence-card ev-card-reported">
+          <div class="ev-card-top">
+            <span class="ev-badge ev-reported">Reported</span>
+            <span class="ev-card-metric mono" id="evReportedMetric">—</span>
+          </div>
+          <h3 class="ev-card-title">Citizen &amp; photo reports</h3>
+          <p class="ev-card-desc" id="evReportedDesc">BMA Traffy Fondue citizen reports (active open vs. resolved) and street-photo CV obstacle detections flagging real-world blockages.</p>
+        </article>
+
+        <article class="evidence-card ev-card-unknown">
+          <div class="ev-card-top">
+            <span class="ev-badge ev-unknown">Unknown</span>
+            <span class="ev-card-metric mono" id="evUnknownMetric">—</span>
+          </div>
+          <h3 class="ev-card-title">Missing tags kept explicit</h3>
+          <p class="ev-card-desc" id="evUnknownDesc">Walkable unverified paths and missing OSM curb, width, or tactile tags are always labeled Unknown — never counted as passable or absent.</p>
+        </article>
+      </div>
+
+      <div class="analysis-grid">
+        <!-- Panel 1: Actual Mapped Path Classification (Zero Subtraction) -->
         <article class="analysis-card">
-          <h3 class="analysis-title">How Mapped Footpaths Break Down</h3>
-          <p class="analysis-lead" id="evidenceLeadText">Share of Bangkok's mapped footpaths by recorded accessibility status.</p>
+          <div class="analysis-head-row">
+            <h3 class="analysis-title">Mapped Path Classes (Actual Data Totals)</h3>
+            <span class="ev-badge ev-measured">No subtraction</span>
+          </div>
+          <p class="analysis-lead" id="evidenceLeadText">All mutually exclusive footway/cycleway classes across the 50 Bangkok districts, plus stairways tracked separately.</p>
           <dl class="bar-chart-list" id="evidenceBars"></dl>
-          <div class="callout-box">
-            <strong>Why bike lanes are excluded from wheelchair access:</strong>
-            <span id="bikeCalloutText">
-              Dedicated bike lanes and stair bike channels (<code>ramp:bicycle=yes</code>) are never counted as verified wheelchair paths and remain off by default on the map.
-            </span>
+
+          <div class="verified-subbox" id="verifiedSubbox">
+            <div class="verified-sub-head">
+              <span class="field-label">Verified wheelchair paths by evidence source</span>
+              <span class="mono verified-sub-total" id="verifiedSubTotal">—</span>
+            </div>
+            <ul class="verified-source-list" id="verifiedSourceList"></ul>
+          </div>
+          <p class="analysis-footnote" id="boundaryFootnote"></p>
+        </article>
+
+        <!-- Panel 2: Raw OSM Missingness vs Post-CV Coverage -->
+        <article class="analysis-card">
+          <div class="analysis-head-row">
+            <h3 class="analysis-title">Raw OSM Missingness vs. Post-CV Coverage</h3>
+            <span class="ev-badge ev-unknown">Raw untouched</span>
+          </div>
+          <p class="analysis-lead">Pure raw OpenStreetMap missing rates (excluding CV &amp; field-audit overrides). Road rates reflect post-parallel-footway spatial joins.</p>
+          <dl class="bar-chart-list" id="missingnessBars"></dl>
+
+          <!-- Side-by-side Width Coverage Comparison -->
+          <div class="coverage-compare-box" id="widthCoverageCompare">
+            <div class="field-label">Footway width coverage: Raw OSM vs. Post-CV</div>
+            <div class="cov-compare-grid" id="widthCoverageGrid"></div>
+            <p class="cov-compare-note" id="widthComplianceNote"></p>
           </div>
         </article>
       </div>
 
+      <!-- Reconciled Computer Vision Statistics Funnel -->
+      <article class="cv-reconcile-card" aria-labelledby="cv-reconcile-title">
+        <div class="cv-reconcile-head">
+          <div>
+            <p class="eyebrow mono" style="margin-bottom:4px;">DEFINITION RECONCILIATION · COMPUTER VISION</p>
+            <h3 id="cv-reconcile-title" class="analysis-title">Why different CV numbers appear across pipeline stages</h3>
+          </div>
+          <span class="ev-badge ev-reported">Obstacle-gated</span>
+        </div>
+        <p class="analysis-lead">A single street-photo match does not mean wheelchair-certified. Each stage below filters images and applies safety guardrails before counting toward accessibility.</p>
+        <div class="cv-funnel-grid" id="cvFunnelGrid"></div>
+      </article>
+
+      <!-- Mode-by-Mode Rules Table -->
+      <article class="mode-matrix-card" aria-labelledby="mode-matrix-title">
+        <h3 id="mode-matrix-title" class="analysis-title">How Walking, Wheelchair Mobility, and Cycling Are Treated</h3>
+        <div class="table-scroll">
+          <table class="mode-matrix-table">
+            <thead>
+              <tr>
+                <th scope="col">Feature / Class</th>
+                <th scope="col"><span class="mode-pill mode-pill-walk">Walking</span></th>
+                <th scope="col"><span class="mode-pill mode-pill-wc">Wheelchair</span></th>
+                <th scope="col"><span class="mode-pill mode-pill-bike">Cycling</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Verified WC paths (≥1.5 m / ramped)</th>
+                <td>Included</td>
+                <td>Preferred (0.90× cost)</td>
+                <td>Included unless bike-restricted</td>
+              </tr>
+              <tr>
+                <th scope="row">Unverified footpaths (<code class="mono">unknown</code>)</th>
+                <td>Included</td>
+                <td>Allowed with Unknown caution</td>
+                <td>Allowed unless <code class="mono">bicycle=no</code></td>
+              </tr>
+              <tr>
+                <th scope="row">Narrow paths (&lt;1.50 m) / <code class="mono">wheelchair=no</code></th>
+                <td>Included</td>
+                <td><strong>Blocked</strong> (Inaccessible barrier)</td>
+                <td>Included (width-agnostic)</td>
+              </tr>
+              <tr>
+                <th scope="row">Un-ramped stairs (<code class="mono">highway=steps</code>)</th>
+                <td>Included (1.25× effort)</td>
+                <td><strong>Blocked</strong></td>
+                <td><strong>Blocked</strong></td>
+              </tr>
+              <tr>
+                <th scope="row">Stair bike channel (<code class="mono">ramp:bicycle=yes</code>)</th>
+                <td>Included</td>
+                <td><strong>Blocked</strong> (U-channel unsafe)</td>
+                <td>Allowed (1.80× push cost)</td>
+              </tr>
+              <tr>
+                <th scope="row">Dedicated <code class="mono">cycleway</code> &amp; shared bike lanes</th>
+                <td>Separated class</td>
+                <td><strong>Excluded</strong> (0% score weight)</td>
+                <td>Preferred (0.85–0.95× cost)</td>
+              </tr>
+              <tr>
+                <th scope="row">Unsafe arterial road connectors</th>
+                <td>Allowed with caution</td>
+                <td><strong>Blocked</strong> (primary/secondary+)</td>
+                <td>Allowed (except motorways)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout-box" style="margin-top:14px;">
+          <strong>Strict mode separation in action:</strong>
+          <span id="bikeCalloutText">Loading district comparison...</span>
+        </div>
+      </article>
+
+      <!-- 4 Data Source Cards -->
       <div class="sources-grid" id="dataSourcesGrid">
         <article class="source-card">
-          <h3 class="source-title">OpenStreetMap Network</h3>
+          <div class="source-head-row">
+            <h3 class="source-title">OpenStreetMap Network</h3>
+            <span class="ev-badge ev-measured">Measured</span>
+          </div>
           <p class="source-metric mono" id="srcOsmMetric">—</p>
           <p class="source-desc" id="srcOsmDesc">Footways, crossings, stairways, and road boundaries across all 50 Bangkok districts.</p>
         </article>
 
         <article class="source-card">
-          <h3 class="source-title">Traffy Fondue Reports</h3>
+          <div class="source-head-row">
+            <h3 class="source-title">Traffy Fondue Reports</h3>
+            <span class="ev-badge ev-reported">Reported</span>
+          </div>
           <p class="source-metric mono" id="srcTraffyMetric">—</p>
           <p class="source-desc" id="srcTraffyDesc">Real BMA citizen reports of vendors, parked vehicles, broken paving, curb ramps, and flooding.</p>
         </article>
 
         <article class="source-card">
-          <h3 class="source-title">Street-Photo Checks</h3>
+          <div class="source-head-row">
+            <h3 class="source-title">Street-Photo Checks (CV)</h3>
+            <span class="ev-badge ev-reported">Reported</span>
+          </div>
           <p class="source-metric mono" id="srcCvMetric">—</p>
-          <p class="source-desc" id="srcCvDesc">Street-level detections with a 300 m locality guardrail so one photo never over-certifies a long street.</p>
+          <p class="source-desc" id="srcCvDesc">MobileNetV3 detections with obstacle gating and a 300 m locality limit.</p>
         </article>
 
         <article class="source-card">
-          <h3 class="source-title">180-Point Visual Audit</h3>
+          <div class="source-head-row">
+            <h3 class="source-title">180-Point Visual Audit</h3>
+            <span class="ev-badge ev-inferred">Weak proxy</span>
+          </div>
           <p class="source-metric mono" id="srcValMetric">—</p>
-          <p class="source-desc" id="srcValDesc">Audited Bangkok sites showing why poles, trees, and parked vehicles still block tagged sidewalks.</p>
+          <p class="source-desc" id="srcValDesc">Automated VLM pseudo-audit highlighting poles, trees, and parked-vehicle blockages.</p>
         </article>
       </div>
 
@@ -611,7 +809,7 @@ __CSS_BUNDLE__
           <p class="eyebrow mono">FIELD CHECK SPOTLIGHT · SAMPHANTHAWONG</p>
           <h3 id="spotlight-title" class="spotlight-title">Chinatown street-level verification</h3>
           <p class="spotlight-desc">
-            Standard maps leave many historic alleys untagged. Field checks along Yaowaphanit and Song Wat confirmed flush granite paving and lowered curbs — though street vendors and parked vehicles can still affect passability.
+            Standard maps leave many historic alleys untagged. Direct Street View field audits along Yaowaphanit and Song Wat confirmed flush granite paving and lowered curbs — though open Traffy reports can still appear nearby.
           </p>
           <div class="spotlight-items" id="spotlightItems"></div>
         </div>
@@ -622,39 +820,37 @@ __CSS_BUNDLE__
 
       <div class="accordion-list">
         <details class="accordion-item">
-          <summary>How the 0–100 Area Condition Score works</summary>
+          <summary>How the 0–100 Wheelchair, Cycling &amp; Coverage scores work</summary>
           <div class="accordion-body">
-            <p>Each district's relative score combines five weighted checks from recorded infrastructure (with bicycle lanes strictly excluded):</p>
+            <p>Each district reports three separate indicators so cycling lanes and missing OSM tags never disguise wheelchair barriers:</p>
             <ul class="pillar-list">
-              <li><strong>Step-free network (25%):</strong> Blends real largest-connected-component (LCC) wheelchair continuity (50%), walkable-vs-stair share (35%), and step-free rate (15%).</li>
-              <li><strong>Crossing safety (20%):</strong> Share of crossings with signals, markings, lowered curbs, and tactile paving.</li>
-              <li><strong>Stair &amp; obstacle freedom (20%):</strong> Per-km penalties for un-ramped stairways, narrow (&lt;1.5 m) segments, physical obstacles, and deduplicated open Traffy Fondue barrier reports.</li>
-              <li><strong>Verified wheelchair paths (20%):</strong> Share of paths confirmed ≥1.5 m wide, smooth, or ramped/flush (strictly excluding bike lanes; distinguishes explicit OSM tags from inferred pedestrian streets and notes 72 non-CV verified segments still carrying open Traffy reports).</li>
-              <li><strong>Known arterial sidewalk-tag ratio (15%):</strong> Bayesian-shrunk share of <em>known</em> arterial roads with confirmed sidewalks (80%; ~49% remain unknown, so this ratio is flattened by the prior — SD ~8.6 / weighted ~1.3 pts) plus log-damped footway-to-road ratio (20%).</li>
+              <li><strong>Wheelchair Score (0–100, 0% bicycle weight):</strong> Step-free network continuity (25% — blends real LCC continuity, walkable share, and step-free rate), crossing safety/curb/tactile (20%), stair &amp; obstacle freedom incl. open Traffy reports (20%), verified wheelchair &amp; OSM measured width compliance (20%), and known arterial sidewalk-tag ratio (15% — Bayesian-shrunk; ~50% remain unknown).</li>
+              <li><strong>Cycling Score (0–100, separate):</strong> Bicycle-to-road length ratio (45%), total cycleway/shared length (30%), road cycleway ratio (15%), and <code class="mono">ramp:bicycle=yes</code> stair ratio (10%).</li>
+              <li><strong>Map Data Coverage (0–100%):</strong> Known arterial sidewalk ratio (35%), raw OSM measured width ratio (15%), footway mapping density (25%), and mapped volume (25%).</li>
             </ul>
           </div>
         </details>
 
         <details class="accordion-item">
-          <summary>Why Map Data Coverage is always paired with scores</summary>
+          <summary>Width-compliance fix &amp; Thailand's 1.50 m regulation</summary>
           <div class="accordion-body">
             <p>
-              Central districts are heavily mapped by volunteers, while outer districts often have sparse OpenStreetMap records. Showing <strong>Map Data Coverage (%)</strong> right beside the Area Condition Score helps you tell the difference between a well-mapped barrier and an under-mapped neighborhood that needs a closer look on the ground.
+              Following Thailand's <strong>Ministerial Regulation B.E. 2548 (2005) &amp; B.E. 2564 (2021)</strong>, footpaths require at least <strong>1.50 m</strong> unobstructed width. Width compliance percentages now strictly divide compliant segments by measured segments from the <strong>same source domain</strong> (OSM/field-audit measured vs. CV-measured separately), and districts with zero measured widths display <em>Unknown</em> instead of 0%. Unknown width counts are counted directly from <code class="mono">width_status='unknown'</code> — never by subtraction.
             </p>
           </div>
         </details>
 
         <details class="accordion-item">
-          <summary>Thailand's 1.50 m sidewalk rule &amp; bike-lane separation</summary>
+          <summary>Known caveats: ML isolation, VLM pseudo-audit &amp; open Traffy overlap</summary>
           <div class="accordion-body">
-            <p>
-              Clear-width checks follow Thailand's <strong>Ministerial Regulation B.E. 2548 (2005) &amp; B.E. 2564 (2021)</strong>: at least <strong>1.50 m</strong> of unobstructed width. Any mapped path narrower than 1.50 m is flagged as a mapped barrier. Bicycle lanes and stair wheeling channels (<code class="mono">ramp:bicycle=yes</code>) are never usable by standard wheelchairs and are excluded from wheelchair scores and stair-avoiding path checks.
-            </p>
+            <p id="caveatsSummaryBody">Loading dataset caveats...</p>
           </div>
         </details>
       </div>
     </section>
   </main>
+
+  <div class="mobile-popover-scrim" id="mobilePopoverScrim" hidden aria-hidden="true"></div>
 
   <footer class="site-footer">
     <div class="container footer-inner">
