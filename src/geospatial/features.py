@@ -50,8 +50,10 @@ def compute_district_geospatial_features(district_agg_df: pd.DataFrame) -> pd.Da
     df["verified_wheelchair_ratio"] = (df["verified_wheelchair_segments"] / fw_count).fillna(0.0).round(3)
     df["verified_wheelchair_length_ratio"] = (df["verified_wheelchair_km"] / ped_fw_km_denom).fillna(0.0).clip(0.0, 1.0).round(3)
     df["width_known_ratio"] = (df["width_measured_segments"] / fw_count).fillna(0.0).round(3)
+    if "post_cv_width_observed_segments" in df.columns:
+        df["post_cv_width_known_ratio"] = (df["post_cv_width_observed_segments"] / fw_count).fillna(0.0).round(3)
     w_comp = df["width_compliant_segments"] if "width_compliant_segments" in df.columns else pd.Series(0.0, index=df.index)
-    df["width_compliant_among_measured_ratio"] = (w_comp / width_measured_cnt).fillna(0.0).clip(0.0, 1.0).round(3)
+    df["width_compliant_among_measured_ratio"] = (w_comp / width_measured_cnt).clip(0.0, 1.0).round(3)
 
     # Separated bicycle mobility indicators (strictly excluded from wheelchair scoring)
     df["bicycle_shared_evidence_ratio"] = (df["bicycle_shared_segments"] / fw_count).fillna(0.0).round(3)
