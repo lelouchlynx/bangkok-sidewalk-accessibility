@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' https:;">
   <title>Bangkok Sidewalk Accessibility Explorer</title>
   <meta name="description" content="Explore recorded sidewalk conditions, reported barriers, and stair-avoiding detour estimates across all 50 Bangkok districts to make more informed wheelchair travel decisions." />
 
@@ -23,8 +24,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 
   <style>
 __CSS_BUNDLE__
@@ -84,12 +85,12 @@ __CSS_BUNDLE__
       <div class="snapshot-grid" id="snapshotGrid" aria-label="Citywide data snapshot">
         <article class="snapshot-card">
           <div class="snapshot-top">
-            <span class="snapshot-metric mono" id="snapVerifiedKm">78 km</span>
-            <span class="snapshot-tag mono" id="snapVerifiedShare">~2.5% of mapped paths</span>
+            <span class="snapshot-metric mono" id="snapVerifiedKm">44 km</span>
+            <span class="snapshot-tag mono" id="snapVerifiedShare">~1.4% of mapped paths</span>
           </div>
           <h2 class="snapshot-title">Verified paths</h2>
           <p class="snapshot-desc" id="snapVerifiedDesc">
-            Recorded ≥1.5 m clear width, smooth surface, or ramped/flush curbs. Still check locally for temporary street barriers.
+            Recorded ≥1.5 m clear width, smooth surface, or ramped/flush curbs (35 explicit OSM, 81 inferred pedestrian streets, 151 regulatory width/surface, 50 curb-propagated, 4 unblocked CV, 2 field audits). Note: 72 non-CV verified segments still have active open Traffy reports nearby.
           </p>
         </article>
 
@@ -169,7 +170,7 @@ __CSS_BUNDLE__
           <div class="district-drawer" id="districtDrawer" hidden>
             <div class="tier-filter-row" id="tierFilterRow" role="group" aria-label="Filter districts by condition score">
               <button type="button" class="filter-chip active" data-tier="ALL" aria-pressed="true">All <span class="chip-count mono" id="countAll">50</span></button>
-              <button type="button" class="filter-chip" data-tier="better" aria-pressed="false">Higher 60–75 <span class="chip-count mono" id="countBetter">0</span></button>
+              <button type="button" class="filter-chip" data-tier="better" aria-pressed="false">Higher 60+ <span class="chip-count mono" id="countBetter">0</span></button>
               <button type="button" class="filter-chip" data-tier="moderate" aria-pressed="false">Moderate 50–59 <span class="chip-count mono" id="countModerate">0</span></button>
               <button type="button" class="filter-chip" data-tier="limited" aria-pressed="false">Limited 45–49 <span class="chip-count mono" id="countLimited">0</span></button>
               <button type="button" class="filter-chip" data-tier="major" aria-pressed="false">Major gaps &lt;45 <span class="chip-count mono" id="countMajor">0</span></button>
@@ -285,7 +286,7 @@ __CSS_BUNDLE__
               <div class="legend-content">
                 <div class="legend-row">
                   <span class="legend-group-label">Score</span>
-                  <span class="legend-item"><span class="legend-box" style="background:#0369a1;"></span>Higher 60–75</span>
+                  <span class="legend-item"><span class="legend-box" style="background:#0369a1;"></span>Higher 60+</span>
                   <span class="legend-item"><span class="legend-box" style="background:#7dd3fc;"></span>Moderate 50–59</span>
                   <span class="legend-item"><span class="legend-box" style="background:#fbbf24;"></span>Limited 45–49</span>
                   <span class="legend-item"><span class="legend-box" style="background:#be123c;"></span>Major gaps &lt;45</span>
@@ -335,7 +336,7 @@ __CSS_BUNDLE__
               <div class="overview-rank-group">
                 <div class="overview-rank-head">
                   <span class="overview-rank-title">Highest recorded scores</span>
-                  <span class="tier-pill tier-better">60–75</span>
+                  <span class="tier-pill tier-better">60+</span>
                 </div>
                 <div class="rank-list" id="topFiveList" role="list"></div>
               </div>
@@ -466,10 +467,13 @@ __CSS_BUNDLE__
                 <label for="navOriginInput" class="sub-label">Origin (A)</label>
                 <div class="plan-input-row">
                   <div class="nav-autocomplete-wrap">
-                    <input id="navOriginInput" type="search" placeholder="Search place (e.g., Hua Lamphong)" autocomplete="off" aria-autocomplete="list" aria-controls="navOriginSuggest" />
-                    <div id="navOriginSuggest" class="nav-suggest-list" role="listbox" hidden></div>
+                    <input id="navOriginInput" type="search" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="navOriginSuggest" placeholder="Search place (e.g., Hua Lamphong)" autocomplete="off" />
+                    <div id="navOriginSuggest" class="nav-suggest-list" role="listbox" aria-label="Origin suggestions" hidden></div>
                   </div>
-                  <button type="button" class="btn-secondary btn-pick" id="btnPickOrigin">Tap map</button>
+                  <div class="plan-pick-actions">
+                    <button type="button" class="btn-secondary btn-pick" id="btnPickOrigin">Tap map</button>
+                    <button type="button" class="btn-secondary btn-pick" id="btnCenterOrigin" aria-label="Set origin to current map center">Use map center</button>
+                  </div>
                 </div>
               </div>
 
@@ -481,10 +485,13 @@ __CSS_BUNDLE__
                 <label for="navDestInput" class="sub-label">Destination (B)</label>
                 <div class="plan-input-row">
                   <div class="nav-autocomplete-wrap">
-                    <input id="navDestInput" type="search" placeholder="Search place (e.g., Lumphini Park)" autocomplete="off" aria-autocomplete="list" aria-controls="navDestSuggest" />
-                    <div id="navDestSuggest" class="nav-suggest-list" role="listbox" hidden></div>
+                    <input id="navDestInput" type="search" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="navDestSuggest" placeholder="Search place (e.g., Lumphini Park)" autocomplete="off" />
+                    <div id="navDestSuggest" class="nav-suggest-list" role="listbox" aria-label="Destination suggestions" hidden></div>
                   </div>
-                  <button type="button" class="btn-secondary btn-pick" id="btnPickDest">Tap map</button>
+                  <div class="plan-pick-actions">
+                    <button type="button" class="btn-secondary btn-pick" id="btnPickDest">Tap map</button>
+                    <button type="button" class="btn-secondary btn-pick" id="btnCenterDest" aria-label="Set destination to current map center">Use map center</button>
+                  </div>
                 </div>
               </div>
 
@@ -619,11 +626,11 @@ __CSS_BUNDLE__
           <div class="accordion-body">
             <p>Each district's relative score combines five weighted checks from recorded infrastructure (with bicycle lanes strictly excluded):</p>
             <ul class="pillar-list">
-              <li><strong>Step-free network (25%):</strong> How connected mapped footpaths stay when stairways are removed.</li>
+              <li><strong>Step-free network (25%):</strong> Blends real largest-connected-component (LCC) wheelchair continuity (50%), walkable-vs-stair share (35%), and step-free rate (15%).</li>
               <li><strong>Crossing safety (20%):</strong> Share of crossings with signals, markings, lowered curbs, and tactile paving.</li>
-              <li><strong>Stair &amp; obstacle freedom (20%):</strong> Density of un-ramped stairways and narrow (&lt;1.5 m) segments per km.</li>
-              <li><strong>Verified wheelchair paths (20%):</strong> Share of paths confirmed ≥1.5 m wide, smooth, or ramped/flush.</li>
-              <li><strong>Sidewalk coverage (15%):</strong> Share of arterial roads with confirmed sidewalks and footway density.</li>
+              <li><strong>Stair &amp; obstacle freedom (20%):</strong> Per-km penalties for un-ramped stairways, narrow (&lt;1.5 m) segments, physical obstacles, and deduplicated open Traffy Fondue barrier reports.</li>
+              <li><strong>Verified wheelchair paths (20%):</strong> Share of paths confirmed ≥1.5 m wide, smooth, or ramped/flush (strictly excluding bike lanes; distinguishes explicit OSM tags from inferred pedestrian streets and notes 72 non-CV verified segments still carrying open Traffy reports).</li>
+              <li><strong>Known arterial sidewalk-tag ratio (15%):</strong> Bayesian-shrunk share of <em>known</em> arterial roads with confirmed sidewalks (80%; ~49% remain unknown, so this ratio is flattened by the prior — SD ~8.6 / weighted ~1.3 pts) plus log-damped footway-to-road ratio (20%).</li>
             </ul>
           </div>
         </details>
@@ -658,7 +665,7 @@ __CSS_BUNDLE__
           <span id="footerStatsSpan"></span>
         </p>
         <p class="footer-meta">
-          Data: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors (ODbL)</a> · BMA Traffy Fondue Public API · Mapillary · KartaView · Panoramax.
+          Data: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors (ODbL)</a> · BMA Traffy Fondue Public API · Mapillary · KartaView · Panoramax (CC-BY-SA 4.0).
         </p>
       </div>
       <p class="footer-note">
