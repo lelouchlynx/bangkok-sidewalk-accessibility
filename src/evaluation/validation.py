@@ -318,10 +318,67 @@ def _parse_bool_label(series: pd.Series) -> pd.Series:
     return series.apply(_conv)
 
 
+_STREET_LEVEL_NOTE_PATTERN = r"\[(?:kartaview|traffy|mapillary|street_view|streetview):"
+
+
+def _has_street_level_evidence(notes_series: pd.Series) -> pd.Series:
+    """Identify rows backed by street-level imagery rather than aerial-only crops."""
+    if notes_series.empty:
+        return pd.Series(dtype=bool)
+    return notes_series.fillna("").astype(str).str.contains(
+        _STREET_LEVEL_NOTE_PATTERN, case=False, regex=True
+    )
+
+
+def _evaluate_domain_subset(df_subset: pd.DataFrame) -> Dict[str, Any]:
+    """Evaluate footway and road metrics on a subset (e.g. street-level vs aerial-only)."""
+    fw_sub = df_subset[df_subset["sample_domain"] == "footway_accessibility"].copy()
+    fw_stats: Dict[str, Any] = {"n_labeled": 0, "n_unclear": 0}
+    if not fw_sub.empty and "ground_truth_accessible" in fw_sub.columns:
+        fw_unclear = _count_unclear_labels(fw_sub["ground_truth_accessible"])
+        fw_sub["_gt"] = _parse_bool_label(fw_sub["ground_truth_accessible"])
+        fw_valid = fw_sub.dropna(subset=["_gt"]).copy()
+        if not fw_valid.empty:
+            y_true = fw_valid["_gt"].astype(int)
+            y_pred = (fw_valid["predicted_accessibility_class"] == "verified_wheelchair").astype(int)
+            fw_stats = _binary_classification_stats(y_true, y_pred, n_unclear=fw_unclear)
+        else:
+            fw_stats = {"n_labeled": 0, "n_unclear": fw_unclear}
+
+    rd_sub = df_subset[df_subset["sample_domain"] == "road_sidewalk_inference"].copy()
+    rd_stats: Dict[str, Any] = {"n_labeled": 0, "n_unclear": 0, "n_predicted_unknown": 0}
+    if not rd_sub.empty and "ground_truth_sidewalk_exists" in rd_sub.columns:
+        rd_unclear = _count_unclear_labels(rd_sub["ground_truth_sidewalk_exists"])
+        rd_sub["_gt"] = _parse_bool_label(rd_sub["ground_truth_sidewalk_exists"])
+        rd_valid = rd_sub.dropna(subset=["_gt"]).copy()
+        if not rd_valid.empty:
+            pred_norm = rd_valid["predicted_sidewalk_exists"].fillna("").astype(str).str.strip().str.lower()
+            known_pred_mask = pred_norm.isin(["yes", "no"])
+            n_pred_unknown = int((~known_pred_mask).sum())
+            rd_eval = rd_valid[known_pred_mask].copy()
+            if not rd_eval.empty:
+                y_true = rd_eval["_gt"].astype(int)
+                y_pred = (pred_norm.loc[rd_eval.index] == "yes").astype(int)
+                rd_stats = _binary_classification_stats(y_true, y_pred, n_unclear=rd_unclear)
+                rd_stats["n_predicted_unknown"] = n_pred_unknown
+            else:
+                rd_stats = {"n_labeled": 0, "n_unclear": rd_unclear, "n_predicted_unknown": n_pred_unknown}
+        else:
+            rd_stats = {"n_labeled": 0, "n_unclear": rd_unclear, "n_predicted_unknown": 0}
+
+    return {
+        "n_rows": int(len(df_subset)),
+        "footway_wheelchair_verification": fw_stats,
+        "road_sidewalk_inference": rd_stats,
+    }
+
+
 def compute_validation_metrics(df_labeled: pd.DataFrame) -> Dict[str, Any]:
     """
     Evaluate empirical Street View precision/recall from a human-annotated validation CSV.
-    Tracks `n_unclear` explicitly without silently dropping ambiguous rows from the count.
+    Tracks `n_unclear` explicitly, excludes `predicted_sidewalk_exists == 'unknown'`
+    from road binary negative predictions (`n_predicted_unknown`), separates
+    street-level vs aerial-only audits, and includes per-stratum breakdowns.
     """
     if df_labeled.empty:
         return {"status": "empty_dataset", "total_rows": 0, "n_unclear": 0}
@@ -330,11 +387,14 @@ def compute_validation_metrics(df_labeled: pd.DataFrame) -> Dict[str, Any]:
         "total_rows": len(df_labeled),
         "n_unclear": 0,
         "footway_wheelchair_verification": {"n_labeled": 0, "n_unclear": 0},
-        "road_sidewalk_inference": {"n_labeled": 0, "n_unclear": 0},
+        "road_sidewalk_inference": {"n_labeled": 0, "n_unclear": 0, "n_predicted_unknown": 0},
         "by_confidence_stratum": {},
+        "footway_by_confidence_stratum": {},
+        "street_level_only": {},
+        "aerial_only": {},
     }
 
-    # 1. Footway verified_wheelchair evaluation
+    # 1. Footway verified_wheelchair evaluation (+ footway_by_confidence_stratum)
     fw_sub = df_labeled[df_labeled["sample_domain"] == "footway_accessibility"].copy()
     fw_unclear = 0
     if not fw_sub.empty and "ground_truth_accessible" in fw_sub.columns:
@@ -345,31 +405,74 @@ def compute_validation_metrics(df_labeled: pd.DataFrame) -> Dict[str, Any]:
             y_true = fw_valid["_gt"].astype(int)
             y_pred = (fw_valid["predicted_accessibility_class"] == "verified_wheelchair").astype(int)
             summary["footway_wheelchair_verification"] = _binary_classification_stats(y_true, y_pred, n_unclear=fw_unclear)
+            if "confidence_stratum" in fw_valid.columns:
+                for stratum, grp in fw_valid.groupby("confidence_stratum"):
+                    gt_s = grp["_gt"].astype(int)
+                    pr_s = (grp["predicted_accessibility_class"] == "verified_wheelchair").astype(int)
+                    raw_stratum_unclear = _count_unclear_labels(
+                        fw_sub.loc[fw_sub["confidence_stratum"] == stratum, "ground_truth_accessible"]
+                    )
+                    summary["footway_by_confidence_stratum"][str(stratum)] = _binary_classification_stats(
+                        gt_s, pr_s, n_unclear=raw_stratum_unclear
+                    )
         else:
             summary["footway_wheelchair_verification"] = {"n_labeled": 0, "n_unclear": fw_unclear}
 
-    # 2. Road spatial sidewalk inference evaluation
+    # 2. Road spatial sidewalk inference evaluation (exclude unknown/blank predictions from negatives)
     rd_sub = df_labeled[df_labeled["sample_domain"] == "road_sidewalk_inference"].copy()
     rd_unclear = 0
+    rd_pred_unknown = 0
     if not rd_sub.empty and "ground_truth_sidewalk_exists" in rd_sub.columns:
         rd_unclear = _count_unclear_labels(rd_sub["ground_truth_sidewalk_exists"])
         rd_sub["_gt"] = _parse_bool_label(rd_sub["ground_truth_sidewalk_exists"])
         rd_valid = rd_sub.dropna(subset=["_gt"]).copy()
         if not rd_valid.empty:
-            y_true = rd_valid["_gt"].astype(int)
-            y_pred = (rd_valid["predicted_sidewalk_exists"] == "yes").astype(int)
-            summary["road_sidewalk_inference"] = _binary_classification_stats(y_true, y_pred, n_unclear=rd_unclear)
-            for stratum, grp in rd_valid.groupby("confidence_stratum"):
-                gt_s = grp["_gt"].astype(int)
-                pr_s = (grp["predicted_sidewalk_exists"] == "yes").astype(int)
-                raw_stratum_unclear = _count_unclear_labels(
-                    rd_sub.loc[rd_sub["confidence_stratum"] == stratum, "ground_truth_sidewalk_exists"]
-                )
-                summary["by_confidence_stratum"][str(stratum)] = _binary_classification_stats(
-                    gt_s, pr_s, n_unclear=raw_stratum_unclear
-                )
+            rd_valid["_pred_norm"] = rd_valid["predicted_sidewalk_exists"].fillna("").astype(str).str.strip().str.lower()
+            known_pred_mask = rd_valid["_pred_norm"].isin(["yes", "no"])
+            rd_pred_unknown = int((~known_pred_mask).sum())
+            rd_eval = rd_valid[known_pred_mask].copy()
+            if not rd_eval.empty:
+                y_true = rd_eval["_gt"].astype(int)
+                y_pred = (rd_eval["_pred_norm"] == "yes").astype(int)
+                rd_stats = _binary_classification_stats(y_true, y_pred, n_unclear=rd_unclear)
+                rd_stats["n_predicted_unknown"] = rd_pred_unknown
+                summary["road_sidewalk_inference"] = rd_stats
+            else:
+                summary["road_sidewalk_inference"] = {
+                    "n_labeled": 0,
+                    "n_unclear": rd_unclear,
+                    "n_predicted_unknown": rd_pred_unknown,
+                }
+            if "confidence_stratum" in rd_valid.columns:
+                for stratum, grp in rd_valid.groupby("confidence_stratum"):
+                    grp_known = grp[grp["_pred_norm"].isin(["yes", "no"])]
+                    stratum_pred_unk = int((~grp["_pred_norm"].isin(["yes", "no"])).sum())
+                    raw_stratum_unclear = _count_unclear_labels(
+                        rd_sub.loc[rd_sub["confidence_stratum"] == stratum, "ground_truth_sidewalk_exists"]
+                    )
+                    if not grp_known.empty:
+                        gt_s = grp_known["_gt"].astype(int)
+                        pr_s = (grp_known["_pred_norm"] == "yes").astype(int)
+                        s_stats = _binary_classification_stats(gt_s, pr_s, n_unclear=raw_stratum_unclear)
+                        s_stats["n_predicted_unknown"] = stratum_pred_unk
+                        summary["by_confidence_stratum"][str(stratum)] = s_stats
+                    else:
+                        summary["by_confidence_stratum"][str(stratum)] = {
+                            "n_labeled": 0,
+                            "n_unclear": raw_stratum_unclear,
+                            "n_predicted_unknown": stratum_pred_unk,
+                        }
         else:
-            summary["road_sidewalk_inference"] = {"n_labeled": 0, "n_unclear": rd_unclear}
+            summary["road_sidewalk_inference"] = {"n_labeled": 0, "n_unclear": rd_unclear, "n_predicted_unknown": 0}
+
+    # 3. Separate street-level verified vs aerial-only audits
+    if "auditor_notes" in df_labeled.columns:
+        has_street = _has_street_level_evidence(df_labeled["auditor_notes"])
+        summary["street_level_only"] = _evaluate_domain_subset(df_labeled[has_street])
+        summary["aerial_only"] = _evaluate_domain_subset(df_labeled[~has_street])
+    else:
+        summary["street_level_only"] = _evaluate_domain_subset(df_labeled.iloc[0:0])
+        summary["aerial_only"] = _evaluate_domain_subset(df_labeled.iloc[0:0])
 
     summary["n_unclear"] = int(fw_unclear + rd_unclear)
     n_total_labeled = (
@@ -377,4 +480,35 @@ def compute_validation_metrics(df_labeled: pd.DataFrame) -> Dict[str, Any]:
         + summary["road_sidewalk_inference"]["n_labeled"]
     )
     summary["status"] = "evaluated" if n_total_labeled > 0 else "awaiting_human_streetview_labels"
+
+    if summary["status"] == "evaluated":
+        notes: List[str] = []
+        fw_res = summary["footway_wheelchair_verification"]
+        if fw_res.get("n_labeled", 0) > 0 and fw_res.get("tp", 0) == 0:
+            notes.append(
+                f"Footway verified_wheelchair has 0 TP / {fw_res.get('fp', 0)} FP "
+                "(precision=0.0, recall=0.0); raw accuracy is driven by true-negative majority "
+                "and must not be cited as positive-class validity."
+            )
+        aerial_n = summary["aerial_only"].get("n_rows", 0)
+        street_n = summary["street_level_only"].get("n_rows", 0)
+        if aerial_n > 0:
+            notes.append(
+                f"{aerial_n}/{len(df_labeled)} rows are aerial-only (Esri z19 without street-level imagery), "
+                f"versus {street_n}/{len(df_labeled)} street-level rows; aerial-only labels cannot reliably "
+                "observe curb ramps, widths, or overhead-occluded sidewalks."
+            )
+        if rd_pred_unknown > 0:
+            notes.append(
+                f"{rd_pred_unknown} road_sidewalk_inference rows with predicted_sidewalk_exists='unknown' "
+                "(or blank) were excluded from binary negative predictions rather than scored as 'no'."
+            )
+        notes.append(
+            "Labels from automated VLM pseudo-audits are weak proxy labels and require human street-level "
+            "or field confirmation before publication claims."
+        )
+        summary["interpretation_note"] = " ".join(notes)
+    else:
+        summary["interpretation_note"] = "Awaiting human street-level ground-truth labels."
+
     return summary
